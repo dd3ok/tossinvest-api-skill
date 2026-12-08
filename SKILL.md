@@ -14,6 +14,7 @@ Use Python 3.14.7, the sole supported runtime, with network access.
 
 For page coverage, tabs, paging and standalone availability, read the
 [November public-page check](references/api-catalog.md#november-2026-public-page-check).
+For a financial statement lookup returning HTTP 400, use the [verified statement tab and table row](references/api-stock.md#december-2026-cash-flow-check) on the public analytics page.
 News and filings resolve metadata `companyCode`; stock comments resolve metadata
 `guid`. Neither identifier can be inferred safely from a product code.
 

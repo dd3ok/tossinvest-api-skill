@@ -168,13 +168,28 @@ financial statement tabs from the stability charts:
 | 재무상태표 / `balance` | `BAL` | Same period codes |
 | 현금흐름표 / `cash-flow` | `CAS` | Same period codes |
 
-Direct checks for `A005930` confirmed `INC/Q`, `BAL/Q`, `CAS/Q`, and `CAS/Y`,
+Direct checks on 2026-09-16 for `A005930` confirmed `INC/Q`, `BAL/Q`, `CAS/Q`, and `CAS/Y`,
 each returning the requested selected codes and ten `table` periods. Named
 selectors apply only to `--kind records`; they cannot be combined with
 `--body-file`, even when that file is `{}`. Supplying only `--statement` uses
 quarter; supplying only `--period` uses income. Supplying neither retains the
 existing `{}` request. Other non-empty bodies still require
 `--allow-custom-body` and current verification.
+
+#### December 2026 cash flow check
+
+On 2026-12-01 KST, both Codex IAB and Ego displayed the SK hynix cash flow
+statement. Select **재무**, then **현금흐름표**. The analytics URL stays the
+same. Verify the selected radio and a cash-flow row such as
+`영업활동으로인한현금흐름` before reading the requested period's column. Several
+widgets have their own **분기** control, so use the period control belonging to
+the statement table. [SK hynix analytics](https://www.tossinvest.com/stocks/A000660/analytics)
+
+The page loaded the existing financial-statement-records path. A separate
+unauthenticated `financials.py --code A000660 --kind records --statement cash-flow --period quarter`
+call returned HTTP 400. For this combination, use the rendered public table
+and identify it as the source. Other symbols and periods need their own
+availability checks.
 
 Comprehensive defaults for this sample were
 `{factorCode:"LIABILITY_RATIO",period:"Q",range:3}`. The response offered
