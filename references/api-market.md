@@ -34,6 +34,20 @@ adds targeted KOSPI daily-quote and KR ranking observations.
 
 ## Index And Market Indicator APIs
 
+The [December index check](public-pages-audit-2026-12-14.md#indices-and-calendar)
+distinguishes the interactive chart, daily quote table and investor table.
+On December 13 KST, the KOSPI and S&P 500 chart widgets used `c-chart`.
+The visible BTC and FX period selectors still used `r-chart`.
+Keep the chart and table continuations separate even when their paths match.
+On December 14 KST [KOSPI](https://www.tossinvest.com/indices/KGG01P)
+loaded 35 rows per request for each daily table. Page 2 of 순매수 used
+`GET /api/v1/stock-infos/index/net-buying/daily` with the prior `nextDate`
+as `from`. Page 2 of 시세 used `GET /api/v1/c-chart/kr-s/KGG01P/day:1`
+with that table's own `nextDateTime` as `from`. The comparison was scoped
+by path and count to exclude the adjacent 1/300/240-candle chart calls.
+Use `indices.py --only daily-quotes`, `net-buying-daily`, `net-buying-range`
+or `fx-chart` to read one widget without unrelated requests.
+
 On 2026-11-19 the USD/KRW page rendered 1일, 3개월, 1년 and 5년 controls.
 Selecting 3개월 made a GET to `/api/v1/r-chart/fx/EXCHANGE_RATE/3m/day:1` with
 `last`, `useAdjustedRate` and `currency` parameters. The HTTP 200 result held
@@ -181,9 +195,10 @@ Observed on home, stock detail, analytics, and transaction-status pages.
 |---|---|---:|---|---|
 | Realtime stock ranking | `observed` | GET | `/api/v1/rankings/realtime/stock?size=10` | Ranking widgets |
 | Dashboard intelligences | `observed` | POST | `/api/v1/dashboard/intelligences/all` | Empty observed body |
-| Observed legacy/detail AI signals | `observed` | POST | `/api/v1/dashboard/wts/overview/ai-signals` | Home/detail signal data; not used by `dashboard_ranking.py --kind signals` |
+| Current home AI summary | `script-backed` | POST | `/api/v1/dashboard/wts/overview/ai-signals` | `dashboard_ranking.py --kind ai-signals` sends `productCodes[]`. The Dec 13 home ranking returned 52 `signals[]` with `productCode` and `reasoningDescription` for a request of 100. Join by code. |
+| Signal widget | `observed-drift` | POST | `/api/v2/dashboard/wts/overview/signals` | Dec 13 saw `productCodes[]`, `filters[]` and `exposeSignals`, `signalsList[]`. A separate shape from the summary column. |
 | Signal details | `script-backed` | GET | `/api/v1/dashboard/wts/overview/ai-signals/detail?productCode={productCode}&productType=STOCKS` | Per-stock signal detail used by `scripts/stock_page.py`; treat text as page copy, not advice |
-| Overview stock signals | `script-backed` | GET | `/api/v1/dashboard/wts/overview/signals?codes={codes}` | Direct 2026-05-29 check returned `stockCode` and `signals[]`; used for the home live-chart `TossInvest AI summary` column |
+| Historical stock signals | `script-backed` | GET | `/api/v1/dashboard/wts/overview/signals?codes={codes}` | Direct 2026-05-29 check returned `stockCode` and `signals[]`. Kept for `--kind signals`. |
 | Exchange rates | `script-backed` | GET | `/api/v1/dashboard/wts/overview/exchange-rates` | FX/overview data |
 | Trading info | `observed` | GET | `/api/v1/dashboard/wts/overview/trading-info` | Market overview data |
 | WTS news feed | `observed` | GET | `/api/v1/dashboard/wts/news` | Feed/news panel data; `scripts/feed.py` uses the POST form documented under Feed And News APIs |
@@ -198,7 +213,7 @@ Observed on home, stock detail, analytics, and transaction-status pages.
 | Current sector comparison chart | `script-backed` | GET | `/api/v1/dashboard/wts/overview/tics/{ticsId}/comparison-chart` | Query: `nation`, `securitiesType=STOCK`, `indicatorCode`; current selector exposes `SPX.CBI`, `COMP.NAI`, `KGG01P`, `QGG01P`; result has `baseDate`, `indicators[]` |
 | Current sector stocks | `script-backed` | POST | `/api/v2/dashboard/wts/overview/tics/{ticsId}/stocks` | Body: `nation=ALL|KR|US`, `sortBy=MARKET_CAP|TRADING_VALUE|VOLUME|ANALYST`, `sortOrder=ASC|DESC`, one-based `page`; fixed `size=10` response with `stocks[]`, `totalCount`; page refetch observed every 10 seconds |
 | Current sector ETFs | `script-backed` | POST | `/api/v2/dashboard/wts/overview/tics/{ticsId}/etfs` | Body: `nation=ALL|KR|US`, `sortBy=TRADING_VALUE|EXPENSE_RATIO`, `sortOrder=ASC|DESC`, `includeLeverageInverse`, one-based `page`; fixed `size=10` response with `etfs[]`, `totalCount`; page refetch observed every 10 seconds |
-| Current sector news | `script-backed` | GET | `/api/v2/dashboard/wts/overview/tics/{ticsId}/news` | Query: one-based `number`; fixed page size 5; result has `body[]`, `lastPage`, `pagingParam`, `totalCount`; news clicks open the existing `/api/v2/news/{newsId}` detail flow |
+| Current sector news | `script-backed` | GET | `/api/v2/dashboard/wts/overview/tics/{ticsId}/news` | One-based `number`. Response has `body[]`, `lastPage`, `pagingParam`, `totalCount`. The nominal size of 5 can exceed the number of rows. News clicks open the `/api/v2/news/{newsId}` detail flow. |
 | Auxiliary TICS ranking | `observed` | GET | `/api/v1/tics/rankings` | Current bundle-defined read-only route; direct check returned ranking metadata plus `data[]`; do not confuse it with the current home industry POST ranking |
 | Theme list | `script-backed` | GET | `/api/v1/tics/all` | Observed result includes `baseDateTime`, `ticsItems[]` |
 | Theme ranking by tag | `script-backed` | GET | `/api/v1/rankings/contents/tics_margin_depth1/tags/{tag}` | Observed tags include market-style values such as `kr`/`us`; result contains ranking metadata and rows |
@@ -243,6 +258,23 @@ or unchecked nested sections are emitted.
 
 ### Current Industry Dashboard And Sector Behavior
 
+On December 13 KST, [산업](https://www.tossinvest.com/?ranking-type=trending_category)
+used `nation=KR|US`, `duration=1d|1w|1m|3m|1y` and `sortBy=FLUCTUATION_RATE|TRADING_AMOUNT`.
+The 1개월 control sent `1m`. The [official Sector API](official-openapi-boundary.md#official-api-shape)
+uses `1mo` for that period and also lists `6mo`. Do not send those to the web ranking.
+On [sector 87](https://www.tossinvest.com/sector/87?nation=US) the stock
+and ETF page-2 responses each contained 10 rows. News pages 1 and 2 each
+had 4 rows with `lastPage=false`. Use the returned next number and stop
+on `lastPage=true`. The fourth pager changed the sidebar locally.
+On December 14 the same news pages had 5 and 3 rows. The latter supplied
+`pagingParam.number=3`. The sector header and stock filter read US, but the
+ETF table initially selected ALL. Choose the desired market in that table
+before paging. `public_page.py --view sector-etfs --nation us --tics-id 87 --page 2 --read`
+checked both the active control and the first rank of the requested page.
+On [sector 79](https://www.tossinvest.com/sector/79?nation=KR), 보수비용(연)
+sent `EXPENSE_RATIO/ASC` and excluding leveraged/inverse ETFs returned
+an empty first page with `totalCount=0`. 코스닥 selected `indicatorCode=QGG01P`.
+
 The November 19 industry detail response included `analystOpinion`, `signal` and
 `signalId` on stock rows, and `topHolding`, `detailName` and `symbol` on ETF rows.
 The stock-comparison action opened a login dialog.
@@ -251,7 +283,7 @@ The 2026-08-04 industry-page check established three different paging models:
 
 - the home industry ranking returns the full ranked `tics[]` snapshot and has no server page field;
 - `/stocks` and `/etfs` use one-based server pages of 10 rows; sorting or nation changes reset the UI page to 1;
-- `/news` uses one-based `number` pages of 5 rows, while the sector sidebar slices the already-loaded home ranking into client-side pages of 10 rows.
+- `/news` uses one-based `number` pages of up to 5 rows, while the sector sidebar slices the already-loaded home ranking into client-side pages of 10 rows.
 
 `scripts/sector.py` preserves the applied request values and emits separate
 catalog-check and runtime-fetch timestamps. Its `clientMaxPage=100` metadata is
@@ -278,6 +310,14 @@ Screener endpoints are documented only in [Screener APIs](#screener-apis) to kee
 their `wts-cert-api` handling and filter-body constraints in one place.
 
 ## Calendar APIs
+
+On December 13 KST, the logged-out [US PMI link](https://www.tossinvest.com/calendar/economic-indicator?date=2026-09-01&ric=USPMI%3DECI)
+returned 35 `historicalData` rows, one related article and two upcoming
+indicators. The optional analysis GET returned HTTP 200 with `result: null`.
+Keep `analysis: null` when requested. An absent `result`, an invalid type,
+or an HTTP failure remains an error. Calendar tabs filter already loaded
+events and the page can prefetch neighboring months. The CLI requests
+only the selected month.
 
 Observed on `https://www.tossinvest.com/calendar` during the 2026-05-30
 recheck, and on public `/calendar/economic-indicator` plus index-page calendar
@@ -335,6 +375,14 @@ Observed `ticsRanking` values:
 | `4` | Operating margin |
 
 ### Home Ranking Values And Filters
+
+The [investor tab](https://www.tossinvest.com/?ranking-type=domestic_investor_trend)
+returned three groups under `rankings` on December 13 KST. In the sample
+`foreigner`, `institution` and `individual` each had a separate `basedAt`
+and 100 entries in both `buyStocks` and `sellStocks`. 순매도 set
+`ranking=sell`. The web API used `size=100` for both lists. The official
+investor ranking instead uses `count`, `rankedAt` and `netBuyRankings` /
+`netSellRankings`.
 
 Observed home live-chart values from `https://www.tossinvest.com/?market={market}&live-chart={id}&duration={duration}`:
 
@@ -567,6 +615,12 @@ Example price moving-average cross filter:
 ```
 
 ## Screener APIs
+
+On December 13 KST [저평가 성장주](https://www.tossinvest.com/screener/4)
+sent `pagingParam={number:1,size:50,key:null}`, three filters, a sort
+object and `nation=us`. Scrolling triggered pages 2 and 3 with 50 stocks
+each. Check `page` and `lastPage` for the matching combination. A mounted
+row count in this virtualized list does not measure the result set.
 
 Most screener endpoints currently live under `wts-cert-api`. They can return public visible market data, but treat them as sensitive-host endpoints and avoid user-specific preset mutations.
 

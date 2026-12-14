@@ -281,7 +281,7 @@ def fetch_economic_indicator_detail(
             build_economic_indicator_analysis_path(announcement_datetime, analysis_ric),
             base_url=CERT_BASE_URL,
         )
-        if not isinstance(analysis, dict):
+        if analysis is not None and not isinstance(analysis, dict):
             raise RuntimeError(
                 "Unexpected TossInvest response: economic indicator analysis is not a dictionary"
             )

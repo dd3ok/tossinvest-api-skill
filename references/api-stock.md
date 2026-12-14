@@ -13,9 +13,8 @@ for returned fields, use [stock and price shapes](response-notes.md#stock-and-pr
 Status labels and host/identifier rules are defined in the
 [common catalog](api-catalog.md#verification-status). A script-backed label is
 not a current-availability guarantee. Dates below remain scoped observations;
-the [2026-09-07 audit](update-audit-2026-09-07.md) records the comprehensive check.
-The [September 16 impact check](official-api-audit-2026-09-16.md#public-client-impact)
-adds targeted chart and short-selling observations.
+the [December page check](public-pages-audit-2026-12-14.md#stock-tabs) separates
+the logged-out UI from the standalone HTTP tests. Earlier dates document older contracts.
 
 ## Contents
 
@@ -39,13 +38,23 @@ Observed on stock detail pages such as `/stocks/A005930`.
 | Batch stock info | `observed` | GET | `/api/v1/stock-infos?codes={codes}` | Long comma-separated code list |
 | Price batch v1 | `observed` | GET | `/api/v1/product/stock-prices?meta=true&productCodes={codes}` | Price list with optional metadata |
 | Price batch v3 | `observed` | GET | `/api/v3/stock-prices?meta=true&productCodes={codes}` | Newer price list shape |
-| Price details | `script-backed` | GET | `/api/v3/stock-prices/details?productCodes={codes}` | List items include `code`, `exchange`, `tradeDateTime`, `open`, `high`, `low`, `close`, `volume`, `value`, `base`, `changeType`, `currency` |
+| Price details (legacy default) | `script-backed` | GET | `/api/v3/stock-prices/details?productCodes={codes}` | List items include `code`, `exchange`, `tradeDateTime`, `open`, `high`, `low`, `close`, `volume`, `value`, `base`, `changeType`, `currency` |
+| Stock header price | `script-backed` | GET | `/api/v4/stock-prices/detail?productCodes={productCode}&localizedCurrency=KRW` | Singular `detail`. Match `result.prices[]` by `productCode`. Keep `marketCurrency`, `close` and `closeL` distinct. Select `--price-version v4` on a stock summary or stock page. |
+| Compact price overlay | `observed` | GET | `/api/v5/stock-prices?productCodes={codes}&localizedCurrency=KRW` | `prices[]` with `dt`, `productCode`, `marketCurrency`, `changeType`, `base`, `close`, `baseL`, `closeL`, `volume`. No full OHLC row was observed. |
 | Quote book v2 | `observed` | GET | `/api/v2/stock-prices/{productCode}/quotes` | Query can include `investMode`, `viewType`, `preMarketHours`; observed result includes `sellPrices`, `sellQuantities`, `buyPrices`, `buyQuantities`, `estimatedPrice` |
 | Quote book v3 | `script-backed` | GET | `/api/v3/stock-prices/{productCode}/quotes` | Query can include `investMode`, `viewType`, `fallbackKrx`; observed result includes `offerPrices`, `offerVolumes`, `bidPrices`, `bidVolumes`, `midPrices` |
 | Intraday ticks | `script-backed` | GET | `/api/v2/stock-prices/{productCode}/ticks` | Query: `viewType`, `count`, `investMode`; observed rows include `time`, `price`, `base`, `volume`, `tradeType`, `cumulativeVolume` |
 | Main-session prices | `observed` | GET | `/api/v1/stock-prices/mainsession?codes={codes}` | Observed result object includes `prices` |
 | After-session prices | `observed` | GET | `/api/v1/stock-prices/after?codes={codes}` | Observed list items include `code`, `changeType`, `close`, `value`, `volume`, `amount` |
 | Upper/lower price bounds | `script-backed` | GET | `/api/v2/stock-prices/{productCode}/upper-lower` | `date`, `upperLimit`, `lowerLimit` |
+
+The v4 and v5 rows above were observed on 2026-12-13 KST on the logged-out
+[Samsung](https://www.tossinvest.com/stocks/A005930/order) and
+[NVIDIA](https://www.tossinvest.com/stocks/US19990122001/order) quote screens.
+KR ticks used `viewType=int_regular&count=120&investMode=integrated`.
+`quote.py` retains its 100-tick client cap. A tick request alone does not
+verify the same selectors for the order book. Do not switch price routes on
+an HTTP error or treat a missing product as a zero quote.
 
 Examples:
 
@@ -58,7 +67,21 @@ GET https://wts-info-api.tossinvest.com/api/v2/stock-prices/A005930/ticks?viewTy
 
 ## Chart APIs
 
-Observed on home and stock detail pages.
+On 2026-12-13, domestic and US charts on the public 차트 · 호가 tab loaded
+`c-chart` daily, weekly and monthly rows. NVIDIA and SK hynix weekly charts
+requested 450 rows, then 90 with the returned `nextDateTime` as `from`.
+NVIDIA monthly returned 336 rows and a null continuation. The main chart
+omitted `session` and `investMode` on those requests. Use the web preset
+in the [cookbook](script-cookbook.md#charts-and-local-indicators) for that shape.
+The KR 100-day widget separately sent `investMode=integrated`.
+On December 14 `stock_chart.py --read-page` matched the main chart by host,
+method, product, interval, initial count and `useAdjustedRate=true`. The
+initial daily request was 300, separate from the 1/100-candle requests and
+the 240-row history load. The isolated reader waits for initial chart rendering
+before choosing a different interval. It uses only the expected public response.
+See [chart read checks](public-pages-audit-2026-12-14.md#page-reader-checks).
+Do not infer a yearly endpoint from the 년 button. The older CLI examples
+below retain the previously tested `session=all&investMode=krx` combination.
 
 | Purpose | Status | Method | Path | Params and notes |
 |---|---|---:|---|---|
@@ -178,6 +201,13 @@ existing `{}` request. Other non-empty bodies still require
 
 #### December 2026 cash flow check
 
+On 2026-12-13 KST, [Samsung analytics](https://www.tossinvest.com/stocks/A005930/analytics)
+returned ten periods for each of `INC/Q`, `BAL/Q`, `CAS/Q` and `CAS/Y` on
+`POST /api/v2/companies/{productCode}/financial-statement-records`.
+Check `selectedFactor.code` and `selectedPeriod.code` together. The 분기/연간
+control beside the three statement tabs changes the table. A separate
+selector above it only changed the stability graph.
+
 On 2026-12-01 KST, both Codex IAB and Ego displayed the SK hynix cash flow
 statement. Select **재무**, then **현금흐름표**. The analytics URL stays the
 same. Verify the selected radio and a cash-flow row such as
@@ -234,9 +264,9 @@ Observed from stock detail, analytics bundles, and direct response checks.
 | Purpose | Status | Method | Path | Params and notes |
 |---|---|---:|---|---|
 | Company filings list | `script-backed` | GET | `/api/v1/stock-detail/companies/{companyCode}/filings` | Query: `number`, `size`, optional `key`; observed result includes `pagingParam`, `body[]`, `lastPage` |
-| Filing detail | `observed` | GET | `/api/v1/stock-infos/filings/companies/{companyCode}/report/{reportId}` | Query may include `reportItem`; observed in bundle for filing detail modal |
+| Filing detail | `script-backed` | GET | `/api/v1/stock-infos/filings/companies/{companyCode}/report/{reportId}` | `filings.py --report-id` uses a report ID from the disclosure link. An empty `reportItem` was omitted on Samsung's 2026-12-14 KIND link. Result contained `detail` and `fieldMap`. |
 | Company news | `script-backed` | GET | `/api/v2/news/companies/{companyCode}` | Query can include `size`, `number`, optional opaque `key`, and `orderBy=latest\|relevant`; result includes `pagingParam`, `body[]`, `lastPage`; `news.py --key` carries a returned key forward |
-| Latest company news in the browser | `observed-drift` | GET | `/api/v2/news/companies/{companyCode}/cursor` | On 2026-11-19 Samsung Electronics loaded `size=20&orderBy=latest`. Response: `items[]`, `hasNext`, `nextCursor`. Scrolling sent `cursor` with the same size and order and returned another 20 items. Stop at the end of the list or a missing/repeated cursor. |
+| Latest company news | `script-backed` | GET | `/api/v2/news/companies/{companyCode}/cursor` | `news.py --pagination cursor` sends `size=20&orderBy=latest` by default. Pass the previous `nextCursor` as a single `--cursor` value only when `hasNext=true`. Read `items[]`. |
 | News detail | `script-backed` | GET | `/api/v2/news/{newsId}` | Detail payload for a news item |
 | Exclude headline news | `observed` | GET | `/api/v2/forum/news/headline/exclude/{newsId}` | Related/headline news excluding a selected item |
 
@@ -253,7 +283,35 @@ rows. Low-level path builders remain pure and accept a known company ID, retaini
 the numeric KR shorthand for existing callers. The KR `page_api_check.py` CLI
 also resolves company metadata before its news/filings and company analytics checks.
 
-On 2026-11-19, the logged-out page loaded **both** news paths on entry. Choosing
+On 2026-12-13 KST, [Samsung news](https://www.tossinvest.com/stocks/A005930/news?menu=news)
+loaded **both** news paths on entry. Scrolling 최신순 passed the first
+`nextCursor` unchanged and returned another 20 items with no shared IDs.
+관련도순 requested numbered pages 1–3 of 20 with `orderBy=relevant`.
+[공시](https://www.tossinvest.com/stocks/A005930/news?menu=disclosure)
+requested `number=1`, `2`, then `3` with `size=20`. Standalone HTTP
+returned 400 on the cursor, relevant and filings reads. Use the matching
+logged-out tab for displayed data. Never convert `nextCursor` to a page
+number or a `--key`, or combine results from the two first-page requests.
+
+On December 14 [NVDA](https://www.tossinvest.com/stocks/NVDA/news) resolved
+to product `US19990122001`, company `NAS00208X-E0`. The first latest page
+had 17 items with `hasNext=true`. Its first filings page had 19 with
+`lastPage=false`, followed by 20. Always read the continuation metadata.
+Opening `/stocks/NVDA/news?menu=disclosure` can briefly show disclosures and
+then reset to News as the ticker resolves. Confirm the displayed ticker and
+select 공시 on the canonical [NVDA disclosure page](https://www.tossinvest.com/stocks/US19990122001/news?menu=disclosure).
+The [page reader](script-cookbook.md#public-pages) checks the resolved path and
+returns fresh public overlay links. These are TossInvest links. Check the
+publisher link separately if a primary source is required. The page's news overlay
+uses `contentType=news` and a JSON `contentParams.id`. 공시 uses
+`contentType=disclosure` with `id`, `reportItem` and `companyCode`.
+Use the disclosure's report ID, distinct from a row ID. On December 14 an NVDA
+SEC 8-K link supplied `reportItem=1.1.2`. The detail GET kept the colons in the
+report ID, included the same query value and returned `detail` and `fieldMap`.
+Omit the parameter for an empty value. The [A0162Z0 filings tab](https://www.tossinvest.com/stocks/A0162Z0/news?menu=disclosure)
+again used `EFKSP0162Z0` for the list and disclosure link.
+
+On 2026-11-19, the logged-out page loaded both news paths on entry. Choosing
 관련도순 used the numbered path with `orderBy=relevant`. Opening 공시 used the
 filings path with `number` and `size`; scrolling requested page 2 and returned 20 filings.
 Keep `nextCursor` on the cursor path;
@@ -279,6 +337,13 @@ GET https://wts-info-api.tossinvest.com/api/v2/news/companies/005930?size=20&ord
 ```
 
 ## Transaction Status APIs
+
+On 2026-12-13 KST, [A010170 거래현황](https://www.tossinvest.com/stocks/A010170/transaction-status)
+kept the URL on all five sub-tabs. Program, margin loan, lending, short
+selling and CFD used `size=50`. CFD returned 1 row with `lastPage=false`,
+then 50 and 50. Both subsequent requests matched the preceding
+`pagingParam.number` and `pagingParam.key`. Keep the two together even
+when a first page is short.
 
 Observed from `/stocks/A005930/transaction-status`. On 2026-08-13, the program,
 credit, lending, short-selling, and CFD sub-tabs kept this URL unchanged; treat
@@ -404,7 +469,7 @@ nonArbitrageBuyQuantity, nonArbitrageSellQuantity, nonArbitrageNetBuyQuantity, n
 totalBuyQuantity, totalSellQuantity, totalNetBuyQuantity, totalNetBuyChangeQuantity
 ```
 
-Current 2026-09-16 transaction-status UI sub-tabs map as follows (the historical
+The 2026-09-16 transaction-status UI sub-tabs mapped as follows (the historical
 2026-05-29 credit mapping used the still-responsive combined `credit` route):
 
 | UI sub-tab | Endpoint family | Selected row keys |

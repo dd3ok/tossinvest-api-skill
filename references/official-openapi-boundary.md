@@ -1,34 +1,26 @@
 # Official Open API Boundary
 
-Checked: 2026-09-16
+Checked: 2026-12-13
 
-Published-document verification only; no authenticated API or WebSocket session
-was executed. Sources were fetched at 2026-09-16 01:37:57 UTC
-(2026-09-16 10:37:57 KST). Exact response-byte SHA-256 values, comparison of
-36 REST operations and 90 schemas, the unchanged AsyncAPI document, and public
-client impact are recorded in [the latest audit](official-api-audit-2026-09-16.md).
-Its linked snapshot preserves the complete public documents for future diffs.
+The [December comparison](official-api-audit-2026-12-13.md) covers the published
+REST, AsyncAPI, overview, Markdown index, FAQ and developer navigation. No
+authenticated request or official WebSocket session was made. For the separate
+web checks, see [logged-out pages](public-pages-audit-2026-12-14.md).
 
-Sources:
-
-- `https://developers.tossinvest.com/docs`
-- `https://developers.tossinvest.com/llms.txt`
-- `https://openapi.tossinvest.com/openapi-docs/overview.md`
-- `https://openapi.tossinvest.com/openapi-docs/latest/openapi.json`
-- `https://openapi.tossinvest.com/openapi-docs/latest/api-reference/README.md`
-- `https://openapi.tossinvest.com/openapi-docs/latest/asyncapi.json`
-
-Use this reference only to distinguish this skill from the official TossInvest
-Open API or to answer a rate-limit question about the official API. Treat the
-official limits as reference-only operational context, not as permission to set
-traffic levels for this unauthenticated web-endpoint skill. Do not use this file
-to add OAuth, account, asset, or order workflows to this skill.
+Use the [developer guide](https://developers.tossinvest.com/docs),
+[OpenAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/openapi.json),
+[AsyncAPI JSON](https://openapi.tossinvest.com/openapi-docs/latest/asyncapi.json),
+[overview](https://openapi.tossinvest.com/openapi-docs/overview.md),
+[Markdown index](https://openapi.tossinvest.com/openapi-docs/latest/api-reference/README.md)
+and [FAQ](https://developers.tossinvest.com/docs/faq) for official questions.
+Official limits are reference-only operational context. Keep OAuth, account,
+asset and order workflows outside this public-web skill.
 
 ## Contents
 
 - [Boundary](#boundary)
 - [Official API Shape](#official-api-shape)
-- [September 16 Contract Review](#september-16-contract-review)
+- [December Contract Review](#december-contract-review)
 - [Stock Reference And Paging Contracts](#stock-reference-and-paging-contracts)
 - [Official Rate Limits](#official-rate-limits)
 - [Official WebSocket Boundary](#official-websocket-boundary)
@@ -59,10 +51,10 @@ authenticated client project and read the official docs directly.
 
 ## Official API Shape
 
-Official OpenAPI JSON checked on 2026-09-16:
+Official OpenAPI JSON checked on 2026-12-13:
 
 - OpenAPI specification version: `3.1.0`
-- Official API document version: `1.2.17`
+- Official API document version: `1.2.32`
 - Base server: `https://openapi.tossinvest.com`
 - Auth: OAuth 2.0 Client Credentials via `POST /oauth2/token`
 - Resource calls use `Authorization: Bearer {access_token}`. Token issuance is
@@ -74,27 +66,15 @@ Official OpenAPI JSON checked on 2026-09-16:
 - One valid access token per client is documented; reissuance immediately
   invalidates the previous token. Refresh tokens are not provided.
 - Coverage: Auth, Market Data, Stock Info, Market Info, Ranking, Market
-  Indicators, Account, Asset, Order, Conditional Order, Conditional Order
+  Indicators, Sector, Account, Asset, Transaction, Order, Conditional Order, Conditional Order
   History, Order History, and Order Info
-- Canonical document size: 33 paths, 36 operations (29 GET, 6 POST, 1 DELETE),
-  13 tags, and 90 component schemas
+- Canonical document size: 40 paths, 43 operations (36 GET, 6 POST, 1 DELETE),
+  15 tags, and 109 component schemas
 
-Compared with the 2026-09-07 document `1.2.14`, all 36 method/path pairs and
-90 schema names remain present. Eight operation and twelve schema fingerprints
-changed; top-level field names and required lists match the prior inventory.
-The old raw JSON is absent, so exact nested-field, enum, or description deltas
-cannot be reconstructed from these fingerprints.
-
-Earlier historical baseline: document `1.2.9`, 27 paths and 13 tags, checked
-2026-08-05. All 24 distinct method/path pairs explicitly listed in that local
-reference are still present. The original 1.2.9 JSON is unavailable locally;
-therefore the +6 path count and locally missing paths below are verified, but a
-complete historical field/operation diff or universal absence of deletions is
-not established.
-
-`llms.txt` mentions JWKS in its quick Auth summary, but the canonical OpenAPI
-JSON checked on 2026-09-16 did not list a JWKS operation. Use the OpenAPI JSON as
-the source of truth for exact official paths.
+All 36 prior operations and 90 prior schema names remain. Seven new reads
+cover investor rankings, sectors and account transactions. The developer
+[index](https://developers.tossinvest.com/llms.txt) mentions JWKS, but the
+canonical JSON did not list a JWKS operation. Use the JSON for exact paths.
 
 Official market-data overlap includes:
 
@@ -112,10 +92,16 @@ Official market-data overlap includes:
 This overlap does not make the official paths script-backed in this repository.
 The bundled scripts continue to use the public page endpoint catalog.
 
-Other official market-data reads retained from the prior local reference
-(all still require OAuth and remain reference-only in this skill):
+Other official market-data reads, including the new investor ranking and sector
+operations, require OAuth and remain reference-only in this skill.
 
 - `GET /api/v1/rankings`
+- `GET /api/v1/rankings/investor-trading`
+- `GET /api/v1/sectors`
+- `GET /api/v1/sectors/{sectorId}`
+- `GET /api/v1/sectors/{sectorId}/stocks`
+- `GET /api/v1/sectors/{sectorId}/etfs`
+- `GET /api/v1/sectors/rankings`
 - `GET /api/v1/market-indicators/prices`
 - `GET /api/v1/market-indicators/{symbol}/candles`
 - `GET /api/v1/market-indicators/{symbol}/investor-trading`
@@ -124,6 +110,7 @@ Authenticated official-only READ endpoints must remain reference-only here:
 
 - `GET /api/v1/accounts`
 - `GET /api/v1/holdings`
+- `GET /api/v1/transactions`
 - `GET /api/v1/orders`
 - `GET /api/v1/orders/{orderId}`
 - `GET /api/v1/conditional-orders`
@@ -138,11 +125,38 @@ web-endpoint scripts for these operations. The dated audit also inventories the
 official create/modify/cancel operations as reference-only, without executing
 them or adding CLI support.
 
-## September 16 Contract Review
+## December Contract Review
 
-The changed objects currently specify the following. These are current
-contract details, not a claim that each feature was introduced after September 7:
-
+- Official investor-trading rankings cover the latest KR business day, including
+  ETFs and KRX/NXT executions. `foreigner`, `institution` and `individual` each
+  have a nullable `rankedAt` plus `netBuyRankings` and `netSellRankings`.
+  `count` applies to each list separately (1–100, default 100). Amounts are
+  positive KRW integers. Quotes are absent. Before the close, individuals may
+  still refer to the previous day and other groups can be provisional. Values
+  may change until about 20:00 KST. Avoid a single as-of time for all groups.
+- Get `sectorId` from the official tree (`parentSectorId`, depths 0–2).
+  The ID pattern is `^[A-Za-z0-9_-]{1,40}$`. A web TICS number fitting this
+  pattern does not prove identity. Detail, stock and ETF reads require
+  `marketCountry` (KR/US). Detail includes nullable period returns. Stocks
+  include common shares of descendants ordered by market cap, with amounts
+  in KRW even for US stocks. ETF results include directly classified ETFs
+  ordered by prior-quarter market cap and give symbol/name only.
+- Official sector rankings require `type` (`TOP_GAINERS` or
+  `MARKET_TRADING_AMOUNT`), `marketCountry` and `duration`
+  (`1d`, `1w`, `1mo`, `3mo`, `6mo`, `1y`). Only depths 0–1 are ranked,
+  up to 100. None of the five sector reads has a pager. See the
+  [web tables](api-market.md#current-industry-dashboard-and-sector-behavior)
+  for separate nation filters, `1m` month and numbered pages.
+- Account transactions use settlement dates, including expected settlement
+  for unsettled entries. Check `hasNext` and `nextCursor` even for a short page
+  (limit 1–100, default 20). Never map this to a stock's 거래현황 tab.
+- `ConditionalOrderCondition` gained required `orderSide` (BUY/SELL).
+  Conditional-order cancellation and modification now document HTTP 409
+  for a concurrent state change. No account functionality was tested.
+- The [FAQ](https://openapi.tossinvest.com/openapi-docs/faq.md) clarifies
+  official one-minute gaps. KR can fill an untraded minute with zero volume.
+  US can omit it. Daily volume and the sum of minute volumes can differ by
+  venue and trade coverage. Daily stock timestamps express local midnight in KST.
 - Stock and market-indicator candles are newest first. Stock `1m` timestamps
   mark the end of `[timestamp - 1 minute, timestamp)`; daily stock timestamps
   use local midnight. This definition does not establish the meaning of the
@@ -166,10 +180,9 @@ contract details, not a claim that each feature was introduced after September 7
   Order history excludes unsupported pre/post-market closing-price order types.
   Conditional-order lists support symbol filtering for both OPEN and CLOSED.
 
-The public client impact check found no required runtime change. It verified
-six existing web requests and the chart's chronological indicator calculation.
-Keep official `timestamp`/`nextBefore` contracts separate from web
-`dt`/`nextDateTime`; see the dated audit for the sample coverage and limitations.
+Keep official `timestamp`/`nextBefore` separate from public
+`dt`/`nextDateTime`. See [public chart observations](api-stock.md#chart-apis)
+before comparing sessions or calculating indicators.
 
 ## Stock Reference And Paging Contracts
 
@@ -232,11 +245,9 @@ Other pagination and response contracts to preserve:
   100), and filters `from`/`to` by orderedAt KST dates. Conditional-order lists
   use nextCursor/cursor for both OPEN and CLOSED. No account calls were tested.
 
-The September 7 method/path and schema inventory is in
-[the previous audit](official-api-audit-2026-09-07.md); current changes and the
-complete source snapshot are in [the latest audit](official-api-audit-2026-09-16.md).
-These published contracts
-do not promote official endpoints to this skill's public-web script support.
+For earlier snapshots see [September 7](official-api-audit-2026-09-07.md)
+and [September 16](official-api-audit-2026-09-16.md). For current changes see
+[December 13](official-api-audit-2026-12-13.md).
 
 ## Official Rate Limits
 
@@ -252,6 +263,7 @@ separate quota.
 | `AUTH` | 5 TPS |
 | `ACCOUNT` | 1 TPS |
 | `ASSET` | 5 TPS |
+| `TRANSACTION` | 5 TPS |
 | `STOCK` | 5 TPS |
 | `STOCK_ALL` | 1 TPS |
 | `STOCK_TRADING_TREND` | 10 TPS |
@@ -262,11 +274,13 @@ separate quota.
 | `MARKET_INDICATOR_PRICE` | 10 TPS |
 | `MARKET_INDICATOR` | 10 TPS |
 | `MARKET_INDICATOR_CHART` | 5 TPS |
-| `ORDER` | 10 TPS; 10 TPS during 09:00-09:10 KST |
+| `SECTOR` | 5 TPS |
+| `SECTOR_RANKING` | 5 TPS |
+| `ORDER` | 10 TPS including 09:00–09:10 KST |
 | `CONDITIONAL_ORDER` | 5 TPS |
 | `CONDITIONAL_ORDER_HISTORY` | 10 TPS |
 | `ORDER_HISTORY` | 5 TPS |
-| `ORDER_INFO` | 6 TPS; 3 TPS during 09:00-09:10 KST |
+| `ORDER_INFO` | 6 TPS, 3 TPS during 09:00–09:10 KST |
 
 Official normal and 429 responses include:
 
@@ -275,10 +289,10 @@ Official normal and 429 responses include:
 - `X-RateLimit-Reset`
 - `Retry-After` on 429 responses
 
-These are published limits, not runtime-header observations. All listed values
-match the September 7 record. That record changed MARKET_DATA from 10 to 15,
-MARKET_DATA_CHART from 5 to 20, and added STOCK_ALL/STOCK_TRADING_TREND relative
-to the August 5 reference. `X-RateLimit-Reset` is estimated seconds
+The three added groups are TRANSACTION, SECTOR and SECTOR_RANKING. All 18
+older groups retain their September values. The overview also mentions a
+possible one-TPS restriction on certain IP ranges. These are published values
+only. `X-RateLimit-Reset` is estimated seconds
 until one token replenishes, not a Unix reset timestamp. The official guide's
 Retry-After/backoff advice does not change the public-web stop rule below.
 
@@ -289,9 +303,11 @@ TPS than the official Open API documents.
 
 ## Official WebSocket Boundary
 
-The current REST document links a separate AsyncAPI document: specification
-`3.0.0`, document `1.2.2`, four logical channels and ten operations.
-Its exact bytes match the September 7 document.
+The REST document links AsyncAPI specification `3.0.0`, document `1.2.3`,
+five logical channels and twelve operations. The new
+`realtime-conditional-order` channel adds `receiveConditionalOrder` and
+`subscribeConditionalOrder`. The existing operation objects are unchanged,
+but three channels' declaration schemas also include the new subscription.
 Its server is `wss://openapi-ws.tossinvest.com/ws/v1`, using Bearer and registered
 IP at handshake. It is not the anonymous-page guest/STOMP transport documented
 in [websocket-api-reference.md](websocket-api-reference.md); do not move its
@@ -299,10 +315,12 @@ credentials, symbols, limits or subscription protocol into that client.
 
 Documented contracts, not live-tested here:
 
-- Connection, Trade, Orderbook and Order Event share one connection. A JSON
+- Connection, Trade, Orderbook, Order Event and Conditional Order Event
+  share one connection. A JSON
   array declares the entire subscription set (full-replace); omitted entries
   unsubscribe and `[]` removes all. Types are `trade:kr|us`, `orderbook:kr|us`
-  and account-specific `personal:order`. Personal events remain out of scope.
+  and account-specific `personal:order` and `personal:conditional-order`.
+  Personal events remain out of scope.
 - Account-wide maximum two connections; a new excess connection replaces the
   oldest. Each connection allows 100 channel/code combinations and five
   declarations per second. These are separate from public-web runtime caps.
@@ -322,9 +340,9 @@ Documented contracts, not live-tested here:
 
 - `llms.txt` calls the REST source OpenAPI 3.0; the actual JSON says 3.1.0.
   Its JWKS quick summary still has no corresponding canonical operation.
-- The overview's Stock Info feature table omits `GET /api/v1/stocks/all`, while
-  canonical JSON and the Markdown API index include `listStocks`. Follow linked
-  sources instead of treating the introductory list as exhaustive.
+- The overview feature list omits `GET /api/v1/stocks/all` and
+  `GET /api/v1/transactions`. Both appear in canonical JSON and the Markdown
+  index. The latter's generated model links also omit `OAuth2TokenRequest`.
 - Introductory statements about all calls requiring Bearer/account headers
   have token/account-list exceptions described above. Common error-envelope
   and JSON-body summaries also have an OAuth exception: token 400/401/403
@@ -334,11 +352,9 @@ Documented contracts, not live-tested here:
   while the creation/response schemas do. Its actual history behavior is not
   established by this documentation-only check. The overview's broad
   amount-order error wording also omits the one-hour cutoff in the operation.
-- A separate browser pass in the September 7 audit observed the Connection sidebar link
-  `/docs/connection` rendering a not-found page on 2026-09-07. Its HTTP status
-  was not observed. This is a documentation-UI finding, not API deletion:
-  the linked AsyncAPI document remains available. The UI link was not revisited
-  on September 16.
+- The [Connection tab](https://developers.tossinvest.com/docs/connection)
+  rendered correctly in December. The September 7 not-found observation is
+  historical. All 21 tested sidebar destinations rendered their own headings.
 
 ## Refresh Policy
 
@@ -354,8 +370,8 @@ roll it forward without completing that comparison. If the official sources are
 unavailable or disagree, retain the prior value only as historical context and
 label the current claim `needs-recheck`.
 
-For the next comparison, use the public-document snapshot linked from the
-September 16 audit. Verify each member against `sources.json`, then compare the
-full JSON objects (including reusable components, security, and path metadata)
-and Markdown text. Keep description/example changes separate from structural
-changes; an operation fingerprint alone does not cover referenced components.
+For the next comparison, verify the structure-file digests and apply the
+[December normalization](official-api-audit-2026-12-13.md#evidence) to a fresh
+download. Compare reusable components, security and path metadata as well as
+operations. A changed description hash identifies an edit but cannot recover
+previous wording. Report only differences the retained evidence establishes.

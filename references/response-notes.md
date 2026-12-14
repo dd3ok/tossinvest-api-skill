@@ -9,6 +9,7 @@ Most checked endpoints returned JSON with a top-level `result` key. Do not assum
 
 ## Contents
 
+- [Paging By Widget](#paging-by-widget)
 - [Stock And Price Shapes](#stock-and-price-shapes)
 - [Index And Indicator Shapes](#index-and-indicator-shapes)
 - [Analytics Shapes](#analytics-shapes)
@@ -20,6 +21,30 @@ Most checked endpoints returned JSON with a top-level `result` key. Do not assum
 - [Transaction Status Shapes](#transaction-status-shapes)
 - [Transport And Identifier Checks](#transport-and-identifier-checks-2026-09-07)
 
+## Paging By Widget
+
+Use the continuation that belongs to the same product, tab, filters and sort.
+On a sort, period or market change restart the selected widget from its initial state.
+Do not derive the next page from the number of displayed or returned rows.
+
+| Widget | Response to use | One follow-up |
+| --- | --- | --- |
+| Latest company news, cursor variant | `items[]`, `hasNext`, `nextCursor` | `news.py --pagination cursor --cursor` with the exact value |
+| Numbered company news and disclosures | `body[]`, `lastPage`, `pagingParam.number` and optional `key` | `--page` and the returned non-null `--key`. Keep size and sort constant. |
+| Sector stocks / ETFs | Independent `page`, `size`, `totalCount` | Use `--stock-page` or `--etf-page` for that table only. |
+| Sector news | `lastPage` and `pagingParam.number` | `--news-page`. Even a three-row page may continue. |
+| Stock candles / index daily quotes | Own `nextDateTime`, including offset | `--from` / `--daily-quote-from`. Pass the original string, encoded once. |
+| Index net buying | Daily and range each have `nextDate` | `--net-buying-from` with that widget's date. |
+| Stock transaction-status tabs | `pagingParam.number` and returned `key` where present | Keep the selected tab and both continuation inputs, including for CFD. |
+| Screener | `lastPage`, `page`, `totalCount` | Send `pagingParam.number` and `size` with the original filters and sort. |
+| Recommended feed / comments / replies | `nextLastRecommendId` / `nextLastCommentId` / `nextLastReplyId` and any sort-specific like count | [Sanitized community fields](#public-community-shapes) belong to different lists. |
+| Rendered page | Selected tab or page indicator, `readAt`, `renderedCount` or `rows` | Use the matching visible control. A DOM row count cannot determine the server continuation. |
+
+Stop on the requested boundary, a terminal flag, or a missing, malformed or
+unchanged required continuation. Report incomplete coverage if the signals
+disagree. Do not guess a key or switch a cursor request to a numbered one.
+Keep separate the [official pagination rules](official-openapi-boundary.md#stock-reference-and-paging-contracts).
+
 ## Stock And Price Shapes
 
 | Endpoint | Observed `result` shape |
@@ -29,6 +54,7 @@ Most checked endpoints returned JSON with a top-level `result` key. Do not assum
 | `/api/v2/stock-infos/{productCode}` | Object: `code`, `guid`, `symbol`, `isinCode`, `status`, `name`, `englishName`, `market`, `companyCode`, `companyName` |
 | `/api/v2/stock-infos/code-or-symbol/{productCode}` | Same shape as `/api/v2/stock-infos/{productCode}` |
 | `/api/v3/stock-prices/details?productCodes={codes}` | List: `code`, `exchange`, `tradeDateTime`, `open`, `high`, `low`, `close`, `volume`, `value`, `base`, `changeType`, `currency` |
+| `/api/v4/stock-prices/detail` | Object containing `prices[]` keyed by `productCode`. Keep `marketCurrency`, `close` and localized `closeL` separate. No matching row means an unresolved price. |
 | `/api/v3/stock-prices/{productCode}/quotes` | Object: `close`, quote price/volume ladder fields such as `offerPrices`, `offerVolumes`, `bidPrices`, `bidVolumes` |
 | `/api/v2/stock-prices/{productCode}/ticks` | List: intraday rows with `time`, `code`, `price`, `base`, `volume`, `tradeType`, `cumulativeVolume` |
 | `/api/v2/stock-prices/{productCode}/upper-lower` | Object: `date`, `upperLimit`, `lowerLimit` |
@@ -98,6 +124,8 @@ case for dotted indicator codes.
 |---|---|
 | `/api/v1/stock-detail/companies/{companyCode}/filings` | Object: `pagingParam`, `body[]`, `lastPage` |
 | `/api/v2/news/companies/{companyCode}` | Object: `pagingParam`, `body[]`, `lastPage` |
+| `/api/v2/news/companies/{companyCode}/cursor` | `items[]`, `hasNext`, `nextCursor` for latest news |
+| `/api/v1/stock-infos/filings/companies/{companyCode}/report/{reportId}` | The observed KIND detail included `detail` and `fieldMap` |
 | `/api/v2/news/{newsId}` | News detail object; verify exact keys per current response before transforming |
 
 Company identifiers come from `stockInfo.companyCode`, rather than a product-code
@@ -115,8 +143,16 @@ Its row keys included `id`, `createdAt`, `updatedAt`, `source`, `title`, `summar
 `contentText`, `stockCodes`, `stockInfo`, `ticsIds`, `ticsTitles`, `relatedNews`,
 `newsType`, `imageUrls`, and `resolvedNewsMetaLabels`.
 
-Latest news scrolling in the November web UI also uses a separate
-[cursor endpoint](api-stock.md#filings-and-news-apis) with `items` and `nextCursor`.
+Latest news also used the [cursor endpoint](api-stock.md#filings-and-news-apis).
+Its CLI JSON has `news.items[]` and `news.hasNext`. For CSV, both contracts
+emit just rows. Retain JSON for continuation information. On December 14 an
+NVIDIA list returned 17 rows and still had a next cursor. A numbered latest
+request was observed too. The selected order alone cannot identify the pager.
+
+A filing detail is separate from the list. `filings.py --report-id` returns
+`companyCode`, `reportId`, `reportItem` and the response under `detail`.
+The observed KIND report had `detail` and `fieldMap` inside that object.
+Public overlay links include only validated article or report identifiers.
 
 ## Calendar Shapes
 
@@ -125,7 +161,7 @@ Latest news scrolling in the November web UI also uses a separate
 | `wts-cert-api /api/v4/calendar/monthly/{YYYY-MM}` | Object: `events[]`, `includeMajorStock`; monthly page filters are applied client-side by `calendar.py` |
 | `wts-cert-api /api/v4/calendar/monthly/{YYYY-MM}/index?countryType=kr\|us` | Object: `events[]`, `includeMajorStock`; public index-page calendar subset |
 | `wts-cert-api /api/v1/calendar/economic-indicators/{ric}` | Object: `category`, `frequency`, `name`, `announcementDate`, `announcementTime`, `indicatorDetail`, `historicalData[]`, `relatedNews`, `relatedArticles[]`, `upcomingIndicators`, `upcomingLive` |
-| `wts-cert-api /api/v1/nova-calendar/ai/analysis/indicators` | Object: `title`, `contents`, `cacheCreatedAt`; public page AI text only |
+| `wts-cert-api /api/v1/nova-calendar/ai/analysis/indicators` | Object: `title`, `contents`, `cacheCreatedAt`. A null result means no AI analysis. Keep the indicator detail and history. |
 
 ## Discovery And Screener Shapes
 
@@ -159,10 +195,11 @@ See the [typed related-search options](api-market.md#dashboard-and-discovery-api
 | `/api/v1/dashboard/wts/overview/tics/{ticsId}/comparison-chart` | Object: `baseDate`, `indicators[]`; indicator rows include identity fields plus `prices` and `fluctuationRates` arrays |
 | `POST /api/v2/dashboard/wts/overview/tics/{ticsId}/stocks` | Object: `ticsId`, `nation`, `page`, `size=10`, `totalCount`, `sortBy`, `sortOrder`, `stocks[]`; rows include price, change, market cap, trading value, volume, analyst opinion, and public UI signal fields |
 | `POST /api/v2/dashboard/wts/overview/tics/{ticsId}/etfs` | Object: `ticsId`, `nation`, `page`, `size=10`, `totalCount`, `sortBy`, `sortOrder`, `includeLeverageInverse`, `etfs[]`; rows include price, change, trading value, expense ratio, leverage factor, and top holding |
-| `/api/v2/dashboard/wts/overview/tics/{ticsId}/news?number={page}` | Object: `body[]`, `lastPage`, next `pagingParam`, `totalCount`; fixed observed page size 5 |
+| `/api/v2/dashboard/wts/overview/tics/{ticsId}/news?number={page}` | Object: `body[]`, `lastPage`, next `pagingParam`, `totalCount`; reported size 5, actual length can be shorter even with `lastPage=false` |
 | `wts-cert-api /api/v1/screener/screen/count` | Number count for body `{ "filters": [], "nation": "kr" }` or `"us"`; also accepted `RSI_범위`, selected price-condition filters, and selected technical-analysis `conditions[]` filters in verification |
 | `wts-cert-api /api/v2/screener/screen` | Object: `totalCount`, `page`, `lastPage`, `stocks[]`, `columns[]`; body requires `pagingParam.size` in addition to `filters[]` and `nation`; `pagingParam.number` worked for page selection; observed `sort` shape uses `column`, `label`, `order` |
-| `/api/v1/dashboard/wts/overview/signals?codes={codes}` | Object: `stockCode`, `signals[]`; used for the home live-chart AI summary column |
+| `POST /api/v1/dashboard/wts/overview/ai-signals` | `signals[]` with `productCode`, `reasoningDescription`. Match by product code. Missing rows do not imply a neutral opinion. |
+| `/api/v1/dashboard/wts/overview/signals?codes={codes}` | Legacy GET with `stockCode` and `signals[]` |
 
 The checked RSI screen uses filter id `RSI_범위` with condition id
 `NUMBER_RANGE_DEFAULT` and type `NUMBER_RANGE`. Oversold-style requests use
@@ -253,10 +290,10 @@ sorted reply cursors remain separate contracts.
 
 ## Financial POST Shapes
 
-Current statement selectors (2026-09-16) use
+Statement selectors checked again on 2026-12-14 use
 `{factorCode:"INC"|"BAL"|"CAS",period:"Q"|"Y"}` for
 `/financial-statement-records`. `INC`, `BAL`, and `CAS` mean income statement,
-balance sheet, and cash-flow statement. Four direct `A005930` checks confirmed
+balance sheet, and cash-flow statement. Four direct `A005930` checks in September confirmed
 all three quarterly statements and annual cash flow: response
 `selectedFactor.code`/`selectedPeriod.code` matched the request and `table`
 contained ten `{period,value[]}` entries. This table is not a paged list.
@@ -304,7 +341,11 @@ Observed result keys:
 
 ## Transaction Status Shapes
 
-Rechecked 2026-09-16 on the public `A010170` transaction-status page using UI
+On December 14, CFD returned 1, 50 and 50 rows for `A010170`. Both follow-ups
+used the preceding number and key. Keep the tab and selectors unchanged.
+See [the current check](public-pages-audit-2026-12-14.md#stock-tabs).
+
+The September 16 baseline on the public `A010170` transaction-status page used UI
 observation, deployed source, and direct GET responses; this was not a browser
 network capture. Source links and exact UI field mappings are in the
 [transaction-status audit](transaction-status-audit-2026-09-16.md).

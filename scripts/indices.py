@@ -4,7 +4,7 @@
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime
+from datetime import date
 from typing import Any
 
 import tossinvest_api as api
@@ -20,6 +20,7 @@ ALLOWED_INDICATOR_TYPES = {"bond", "commodity", "index"}
 ALLOWED_MARKETS = {"kr", "us"}
 ALLOWED_NET_BUYING_RANGES = {"month", "week", "year"}
 ALLOWED_INVEST_MODES = {"krx"}
+SINGLE_WIDGETS = ("daily-quotes", "fx-chart", "net-buying-daily", "net-buying-range")
 
 
 def normalize_index_code(code: str) -> str:
@@ -89,7 +90,7 @@ def build_index_daily_quotes_path(
 ) -> str:
     resolved_securities_type = infer_securities_type(code, securities_type)
     count = api.require_int_range("daily-quote-count", count, minimum=1, maximum=100)
-    cursor = _validate_daily_quote_cursor(from_cursor)
+    cursor = api.chart_cursor(from_cursor, name="daily quote cursor")
     return api.build_path(
         f"/api/v1/c-chart/{resolved_securities_type}/{normalize_index_code(code)}/day:1",
         {
@@ -152,6 +153,7 @@ def build_net_buying_range_path(
     count: int,
 ) -> str:
     net_range = _require_choice("net_range", net_range, ALLOWED_NET_BUYING_RANGES)
+    _validate_net_buying_window(from_date, count)
     return api.build_path(
         "/api/v1/stock-infos/index/net-buying/range",
         {
@@ -177,24 +179,21 @@ def _require_optional_choice(name: str, value: str | None, choices: set[str]) ->
     return _require_choice(name, value, choices)
 
 
-def _validate_daily_quote_cursor(value: str | None) -> str | None:
-    if value is None:
-        return None
-    normalized = value.strip()
-    try:
-        parsed = datetime.fromisoformat(normalized.replace("Z", "+00:00"))
-    except ValueError as exc:
-        raise ValueError("daily quote cursor must be an ISO 8601 datetime with timezone") from exc
-    if parsed.tzinfo is None:
-        raise ValueError("daily quote cursor must include a timezone")
-    return normalized
-
-
 def build_net_buying_daily_path(code: str, from_date: str, count: int) -> str:
+    _validate_net_buying_window(from_date, count)
     return api.build_path(
         "/api/v1/stock-infos/index/net-buying/daily",
         {"code": normalize_index_code(code), "count": count, "from": from_date},
     )
+
+
+def _validate_net_buying_window(from_date: str, count: int) -> None:
+    api.require_int_range("net-buying-count", count, minimum=1, maximum=120)
+    try:
+        if date.fromisoformat(from_date).isoformat() != from_date:
+            raise ValueError
+    except TypeError, ValueError:
+        raise ValueError("net-buying-from must be a valid YYYY-MM-DD date") from None
 
 
 def build_exchange_rates_path() -> str:
@@ -231,19 +230,44 @@ def fetch_index_payload(
     include_daily_quotes: bool = False,
     daily_quote_count: int = 20,
     daily_quote_from: str | None = None,
+    only: str | None = None,
 ) -> dict[str, Any]:
-    net_buying_count = api.require_int_range(
-        "net-buying-count",
-        net_buying_count,
-        minimum=1,
-        maximum=120,
-    )
+    if only and any(
+        (
+            include_chart,
+            include_fx_chart,
+            include_indicators,
+            include_exchange_rates,
+            include_crypto_prices,
+            include_product_exchange_rate,
+            include_mini_chart,
+            include_related_etfs,
+            include_net_buying,
+            include_daily_quotes,
+        )
+    ):
+        raise ValueError("--only cannot be combined with --include-* options")
+    if only is not None and only not in SINGLE_WIDGETS:
+        raise ValueError("unsupported index widget")
+    if daily_quote_from is not None and not (include_daily_quotes or only == "daily-quotes"):
+        raise ValueError("--daily-quote-from requires the daily quote table")
+    daily_path = None
+    if include_daily_quotes or only == "daily-quotes":
+        daily_path = build_index_daily_quotes_path(
+            code, securities_type, daily_quote_count, daily_quote_from
+        )
+    net_paths = {}
+    if include_net_buying or only == "net-buying-range":
+        net_paths["range"] = build_net_buying_range_path(
+            code, net_buying_range, net_buying_from, net_buying_count
+        )
+    if include_net_buying or only == "net-buying-daily":
+        net_paths["daily"] = build_net_buying_daily_path(code, net_buying_from, net_buying_count)
     normalized_code = normalize_index_code(code)
-    payload: dict[str, Any] = {
-        "code": normalized_code,
-        "info": api.get_result(build_index_info_path(code)),
-        "price": api.get_result(build_index_price_path(code)),
-    }
+    payload: dict[str, Any] = {"code": "EXCHANGE_RATE" if only == "fx-chart" else normalized_code}
+    if not only:
+        payload["info"] = api.get_result(build_index_info_path(code))
+        payload["price"] = api.get_result(build_index_price_path(code))
     if include_chart:
         resolved_range, resolved_step = resolve_chart_window(chart_preset, chart_range, step)
         payload["chart"] = api.get_result(
@@ -251,20 +275,13 @@ def fetch_index_payload(
                 code, securities_type, resolved_range, resolved_step, invest_mode
             )
         )
-    if include_daily_quotes:
+    if daily_path is not None:
         payload["dailyQuoteRequest"] = {
             "count": daily_quote_count,
             "from": daily_quote_from,
         }
-        payload["dailyQuotes"] = api.get_result(
-            build_index_daily_quotes_path(
-                code,
-                securities_type,
-                daily_quote_count,
-                daily_quote_from,
-            )
-        )
-    if include_fx_chart:
+        payload["dailyQuotes"] = api.get_result(daily_path)
+    if include_fx_chart or only == "fx-chart":
         payload["fxChart"] = api.get_result(
             build_fx_chart_path(fx_chart_range, fx_step, fx_currency)
         )
@@ -284,20 +301,8 @@ def fetch_index_payload(
             method="POST",
             body={},
         )
-    if include_net_buying:
-        payload["netBuying"] = {
-            "range": api.get_result(
-                build_net_buying_range_path(
-                    code,
-                    net_buying_range,
-                    net_buying_from,
-                    net_buying_count,
-                )
-            ),
-            "daily": api.get_result(
-                build_net_buying_daily_path(code, net_buying_from, net_buying_count)
-            ),
-        }
+    if net_paths:
+        payload["netBuying"] = {key: api.get_result(path) for key, path in net_paths.items()}
     if include_exchange_rates:
         payload["exchangeRates"] = api.get_result(build_exchange_rates_path())
     if include_crypto_prices:
@@ -317,6 +322,11 @@ def main() -> int:
         )
     )
     parser.add_argument("--code", default="KGG01P", help="TossInvest index code")
+    parser.add_argument(
+        "--only",
+        choices=SINGLE_WIDGETS,
+        help="Request a single widget without the index metadata and price lookups",
+    )
     parser.add_argument(
         "--securities-type",
         default="auto",
@@ -399,8 +409,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--net-buying-from",
-        default=date.today().isoformat(),
-        help="Anchor date for --include-net-buying, YYYY-MM-DD",
+        help="Anchor date for --include-net-buying, YYYY-MM-DD (default today)",
     )
     parser.add_argument(
         "--net-buying-range",
@@ -429,9 +438,14 @@ def main() -> int:
     api.add_json_format_argument(parser)
     parser.add_argument("--output", help="Write JSON output to a file")
     args = parser.parse_args()
+    if args.net_buying_from is not None and not (
+        args.include_net_buying or args.only in ("net-buying-daily", "net-buying-range")
+    ):
+        raise ValueError("--net-buying-from requires the net buying tables")
 
     payload = fetch_index_payload(
         code=args.code,
+        only=args.only,
         securities_type=args.securities_type,
         chart_preset=args.chart_preset,
         chart_range=args.chart_range,
@@ -453,7 +467,9 @@ def main() -> int:
         exchange_sell_currency=args.exchange_sell_currency,
         indicator_type=args.indicator_type,
         market=args.market,
-        net_buying_from=args.net_buying_from,
+        net_buying_from=(
+            args.net_buying_from if args.net_buying_from is not None else date.today().isoformat()
+        ),
         net_buying_range=args.net_buying_range,
         net_buying_count=args.net_buying_count,
         include_daily_quotes=args.include_daily_quotes,

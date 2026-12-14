@@ -40,6 +40,10 @@ def build_feed_path(kind: str, last_recommend_id: str | None) -> str:
         raise ValueError(f"unknown feed kind: {kind}")
     params: dict[str, Any] = {}
     if last_recommend_id is not None and kind.startswith("recommended"):
+        if not isinstance(last_recommend_id, str) or not _RECOMMEND_ID_RE.fullmatch(
+            last_recommend_id
+        ):
+            raise ValueError("last-recommend-id must be a returned recommendation ID")
         params["lastRecommendId"] = last_recommend_id
     return api.build_path(FEED_PATHS[kind], params)
 
@@ -64,6 +68,8 @@ def fetch_feed(kind: str, last_recommend_id: str | None) -> dict[str, Any]:
         base_url=FEED_BASE_URLS.get(kind, api.BASE_URL),
     )
     sanitized = sanitize_recommended_feed_result(result)
+    if last_recommend_id is not None and sanitized["nextLastRecommendId"] == last_recommend_id:
+        raise RuntimeError("Recommended feed cursor did not advance")
     return {
         "kind": kind,
         "lastRecommendId": last_recommend_id,
@@ -187,6 +193,8 @@ def main() -> int:
     parser.add_argument("--output", help="Write JSON output to a file")
     args = parser.parse_args()
 
+    if args.last_recommend_id is not None and args.kind not in FEED_PATHS:
+        parser.error("--last-recommend-id requires a recommended feed")
     if args.kind == "community-ranking":
         payload = fetch_community_ranking(args.community_ranking, args.community_limit)
     elif args.kind == "news":

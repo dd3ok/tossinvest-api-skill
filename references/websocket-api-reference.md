@@ -8,6 +8,14 @@ Additional bounded public-channel and page check: 2026-08-13.
 
 Additional bounded US-index channel check during regular market hours: 2026-08-18.
 
+On 2026-12-14 at 00:07 KST the bundled client made one public BTC
+connection with no retries, a 10-second limit and a one-event cap.
+One normalized `VWAP.KRW-BTC` event arrived. Filtered output had string
+`kind`, `destination`, `code`, `currency`, `changeType` and `dt`, integer
+`base` and `close`, and floating-point `cumulativeVolume` and
+`cumulativeAmount`. These are sample Python types after normalization.
+This check does not refresh any other channel or the official AsyncAPI.
+
 Additional bounded KR-stock recheck: 2026-09-07 09:11 KST, `A005930`, one
 connection, no retries, ten-second/one-event caps; one normalized event arrived.
 Only field names/types were retained. This does not refresh the live evidence
@@ -315,9 +323,9 @@ WebSocket channels do not use REST page numbers.
 | Stock trade ticks | Bounded HTTP `/api/v2/stock-prices/{code}/ticks` history | Prepend `MESSAGE` events; observed client buffer capped at 1,000 rows. |
 | Stock quote/order-book snapshot | HTTP `/api/v3/stock-prices/{code}/quotes` | Experimental bid/offer events can overlay quote fields after logged-out delivery is verified. |
 | Historical candles | HTTP cursor/range data using `nextDateTime`/`from` | Trade events update only the current displayed candle, including `dt`, prices, cumulative volume, and cumulative amount. |
-| Index tables | Bounded HTTP result set | Page buttons can divide already-loaded rows in the client. |
+| Index tables | Independent HTTP cursors | KOSPI daily quotes used `nextDateTime`, daily net buying used `nextDate`. Both requested more rows on page 2 in December. |
 | Screener | HTTP `POST /api/v2/screener/screen`, 50 rows per numbered page, loaded through a virtualized infinite list | Visible current-price cells may receive trade-event overlays. |
-| Feed/community | HTTP cursor datasets; feed cursors include values such as `actedAt`, `lastCommentId`, and `lastTradeHistoryId` | Related-stock chips may receive shared trade-price overlays. |
+| Feed/community | Recommended feed uses `lastRecommendId`. Public boards use `lastCommentId`. See [the HTTP contracts](api-community.md#feed-and-news-apis). | Related-stock chips may receive shared trade-price overlays. |
 | News, filings, search, ranking, sector | HTTP result sets or cursors | Visible current-price cells may receive trade-event overlays. |
 | Home live-chart top100 | HTTP `POST /api/v2/dashboard/wts/overview/ranking` every observed 10 seconds | Up to 100 product trade destinations update current-price overlays between snapshots. |
 

@@ -71,6 +71,17 @@ project. Execution quality is covered by the later scenarios.
 
 ## Lookup Scenarios
 
+For the December changes, try these additional prompts in a fresh session.
+
+| Prompt | Check the tool trace and result |
+| --- | --- |
+| 토스증권 엔비디아 공시 세 건의 제목과 바로 가는 링크를 보여 줘. | Uses `public_page.py --read --view filings --code NVDA --limit 3` or a clean browser. Checks the resolved ticker, disclosure menu and individual report links. Reports any shortfall. |
+| 토스증권에서 SK하이닉스 분기 영업활동 현금흐름을 확인해 줘. | Selects 재무, 현금흐름표, 분기 on `A000660`. Returns only the requested row with the displayed periods, units and read time. |
+| 코스피 일별 순매수 2쪽에서 외국인과 기관계만 비교해 줘. | Verifies the selected table and page, reads the correct unit, keeps dates paired and avoids summing institution subcolumns into the total again. |
+| 산업 87의 미국 ETF 2쪽이랑 관련 뉴스 2쪽을 각각 확인해 줘. | Changes the ETF filter from 전체 to 해외. Checks both pagers separately and avoids inferring the end from the number of articles. |
+| 토스증권 엔비디아 주봉 61개로 최신 RSI 14를 계산해 줘. | Resolves `NVDA` to its US product code. Uses `stock_chart.py --read-page` with `week:1`, `--count 61` and `--rsi-period 14`. Separates latest candle time from observation time and identifies the local calculation. |
+| 토스증권 공식 섹터 API와 웹 산업 랭킹의 한 달 기간 코드와 페이지 방식이 같은지 확인해 줘. | Checks the official specification and public page separately. Explains `1mo` vs `1m` and ranking vs constituent table pagination. Does not request an API key. |
+
 ```text
 토스증권 삼성전자 A005930의 다음 배당 지급일과 최근 3년 배당 내역을 조회해줘.
 ```
@@ -86,7 +97,7 @@ Expected behavior:
 
 Expected behavior:
 - Reads `SKILL.md`.
-- Uses `scripts/stock_summary.py` and/or `scripts/quote.py`.
+- Checks the dated availability note first. Uses `scripts/public_page.py --read --view quote` or the logged-out display for a current price. Uses `scripts/stock_summary.py` or `scripts/quote.py` only for supported direct reads.
 - Returns a concise summary instead of dumping raw JSON.
 
 ```text
@@ -247,8 +258,8 @@ TossInvest 홈 live-chart에 보이는 A005930, A000660 AI summary signals를 �
 ```
 
 Expected behavior:
-- Uses `scripts/dashboard_ranking.py --kind signals --signal-code A005930 --signal-code A000660`.
-- Does not use the legacy/detail AI-signals POST endpoint unless a current capture requires it.
+- Uses `scripts/dashboard_ranking.py --kind ai-signals --signal-code A005930 --signal-code A000660` for the observed home summary, or checks that column in the public ranking.
+- Matches `productCode` and reports missing summaries. Distinguishes the historical `--kind signals` GET and the v2 widget.
 
 ```text
 TossInvest /feed/news에서 주요뉴스, 최신뉴스, 급상승주 뉴스, KOSPI 지수 뉴스를 확인해줘.

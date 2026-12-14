@@ -64,16 +64,13 @@ def fetch_stock_page(
     include_red_flags: bool = False,
     include_trading_status: bool = False,
     include_trading_analysis: bool = False,
+    price_version: str = "v3",
 ) -> dict[str, Any]:
     info = resolve_stock_info(code_or_symbol)
     if include_comments:
         comment_subject_id = community_comments.comment_subject_id_from_stock_info(info)
     product_code = api.normalize_product_code(info["code"])
-    price_rows = api.get_result(
-        api.build_path("/api/v3/stock-prices/details", {"productCodes": product_code})
-    )
-    if not isinstance(price_rows, list):
-        raise RuntimeError("Unexpected TossInvest response: price details is not a list")
+    price_rows = api.fetch_price_rows(product_code, price_version)
     payload: dict[str, Any] = {
         "productCode": product_code,
         "info": info,
@@ -121,6 +118,7 @@ def main() -> int:
         description="Fetch a public TossInvest stock page composite payload."
     )
     parser.add_argument("--code", required=True, help="TossInvest product code or symbol")
+    api.add_price_version_argument(parser)
     parser.add_argument(
         "--no-ai-detail",
         action="store_true",
@@ -146,6 +144,7 @@ def main() -> int:
 
     payload = fetch_stock_page(
         args.code,
+        price_version=args.price_version,
         include_ai_detail=not args.no_ai_detail,
         include_comments=not args.no_comments,
         comment_sort=args.comment_sort,

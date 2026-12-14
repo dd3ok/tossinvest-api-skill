@@ -1,8 +1,8 @@
 # TossInvest Web API Catalog
 
-Latest bounded update: **2026-11-19**. See the [November public-page check](#november-2026-public-page-check)
-for the current route inventory, paging and standalone availability. The
-[September audit](public-pages-audit-2026-09-16.md) records the previous 62 templates.
+Latest bounded update: **2026-12-14** KST. See the [December public-page check](#december-2026-public-page-check)
+and [official API changes](official-api-audit-2026-12-13.md). The
+[September audit](public-pages-audit-2026-09-16.md) records 62 earlier templates.
 Stock comments use metadata **`guid`** as `subjectId`; news and filings use metadata
 **`companyCode`**. Earlier dated checks below remain historical evidence.
 
@@ -51,6 +51,7 @@ Re-verify endpoints before depending on them because TossInvest web APIs are und
 - [Public Community And Main-Page APIs](#public-community-and-main-page-apis)
 - [Excluded Non-Stock Calls](#excluded-non-stock-calls)
 - [Known Observed Pages](#known-observed-pages)
+- [December 2026 Public Page Check](#december-2026-public-page-check)
 
 ## Choose a reference
 
@@ -270,6 +271,27 @@ Use this table as the first stop for endpoint drift or lookup failures. Open the
 | `https://www.tossinvest.com/feed/recommended` | Recommended community/feed posts from the v4 cert route; sanitize post/profile fields and continue only with `nextLastRecommendId` |
 | `https://www.tossinvest.com/feed/news` | Dashboard news categories and news detail |
 | `https://www.tossinvest.com/news` | Redirects to `/feed/news`; browser-confirmed 2026-09-16; source preserves the existing `asPath` query |
+
+### December 2026 Public Page Check
+
+The public manifest `buildId=d0dPhSQXEusbDHymSA562` still lists the same 63
+templates as November. [The December audit](public-pages-audit-2026-12-14.md)
+covers representative visits, related links, tabs and continuations. Thirteen
+standalone samples returned HTTP 400. This finding covers the sampled requests
+only. A `script-backed` contract can still fail outside a logged-out page.
+
+| Question | Start here | Important detail |
+| --- | --- | --- |
+| Current stock display | [Stock tabs](public-pages-audit-2026-12-14.md#stock-tabs) | Header price v4, summary v5 and legacy v3 use distinct shapes. A US symbol can resolve to a new path and reset the menu. |
+| Statement or disclosure | [Page recipes](script-cookbook.md#public-pages) | Verify statement, period and units. A disclosure link contains the report ID. |
+| Latest vs relevant news | [Company news](api-stock.md#filings-and-news-apis) | Latest used cursor and numbered variants. Relevant used numbers. Retain the observed style throughout a lookup. |
+| Sector tables, screener or home ranking | [Market pages](public-pages-audit-2026-12-14.md#market-pages) | The sector header and the ETF table can show different markets. A short server page may have a continuation. |
+| KOSPI, FX, crypto, calendar | [Indices and calendar](public-pages-audit-2026-12-14.md#indices-and-calendar) | Match the quote, net-buying or chart widget. Use its own continuation. |
+| Public articles, lounge and stock posts | [Feed and community](public-pages-audit-2026-12-14.md#feed-and-community) | Keep page, feed, comment and reply keys separate. Sanitize public posts. |
+
+Use [`public_page.py`](script-cookbook.md#public-pages) for one screen or
+open a cited public link in a clean context. Do not replay a browser session,
+rotate through endpoints or automatically retry an error.
 
 ### November 2026 public-page check
 
