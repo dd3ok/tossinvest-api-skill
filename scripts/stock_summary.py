@@ -25,17 +25,12 @@ def merge_summary(
     }
 
 
-def fetch_stock_summary(code: str, include_overview: bool) -> dict[str, Any]:
+def fetch_stock_summary(
+    code: str, include_overview: bool, *, price_version: str = "v3"
+) -> dict[str, Any]:
     product_code = api.normalize_product_code(code)
     info = api.get_result(f"/api/v2/stock-infos/{product_code}")
-    price_rows = api.get_result(
-        api.build_path(
-            "/api/v3/stock-prices/details",
-            {"productCodes": product_code},
-        )
-    )
-    if not isinstance(price_rows, list):
-        raise RuntimeError("Unexpected price details response shape")
+    price_rows = api.fetch_price_rows(product_code, price_version)
     overview = (
         api.get_result(f"/api/v2/stock-infos/{product_code}/overview") if include_overview else None
     )
@@ -52,6 +47,7 @@ def main() -> int:
         description="Fetch TossInvest stock metadata, price detail, and overview."
     )
     parser.add_argument("--code", default="A005930", help="TossInvest product code")
+    api.add_price_version_argument(parser)
     parser.add_argument(
         "--no-overview",
         action="store_true",
@@ -61,7 +57,9 @@ def main() -> int:
     parser.add_argument("--output", help="Write JSON output to a file")
     args = parser.parse_args()
 
-    payload = fetch_stock_summary(args.code, include_overview=not args.no_overview)
+    payload = fetch_stock_summary(
+        args.code, include_overview=not args.no_overview, price_version=args.price_version
+    )
     api.emit_output(api.render_json(payload), args.output)
     return 0
 

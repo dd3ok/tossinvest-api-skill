@@ -15,7 +15,7 @@ import traceback
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -163,6 +163,39 @@ def company_code_path_segment(company_code: str) -> str:
     if re.fullmatch(r"[Aa][0-9]{6}", value):
         value = value[1:]
     return urllib.parse.quote(value, safe="")
+
+
+def public_item_id(name: str, value: str) -> str:
+    """One public news or disclosure identifier. Preserve case and literal colons."""
+    if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,159}", value):
+        raise ValueError(f"{name} must be a public identifier from the selected item")
+    return value
+
+
+def paging_value(name: str, value: str | None) -> str | None:
+    if value is not None and (
+        not isinstance(value, str)
+        or not value.strip()
+        or len(value) > 512
+        or not value.isprintable()
+    ):
+        raise ValueError(f"{name} must be 1-512 characters without control characters")
+    return value
+
+
+def chart_cursor(value: str | None, *, name: str = "chart cursor") -> str | None:
+    """Preserve a returned nextDateTime including offset and fractional precision."""
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except TypeError, ValueError:
+        raise ValueError(f"{name} must be an ISO 8601 datetime with timezone") from None
+    if parsed.tzinfo is None:
+        raise ValueError(f"{name} must include a timezone")
+    if not value.isprintable() or "T" not in value:
+        raise ValueError(f"{name} must match the returned nextDateTime")
+    return value
 
 
 def resolve_company_code(code: str, *, company_code: str | None = None) -> str:
@@ -729,6 +762,44 @@ def find_by_code(rows: list[dict[str, Any]], code: str) -> dict[str, Any] | None
         if row.get("code") == product_code or row.get("productCode") == product_code:
             return row
     return None
+
+
+def add_price_version_argument(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--price-version",
+        choices=("v3", "v4"),
+        default="v3",
+        help="v3 list (default) or the v4 stock header with localizedCurrency=KRW",
+    )
+
+
+def price_details_path(code: str, version: str) -> str:
+    params = {"productCodes": normalize_product_code(code)}
+    if version == "v3":
+        return build_path("/api/v3/stock-prices/details", params)
+    if version == "v4":
+        params["localizedCurrency"] = "KRW"
+        return build_path("/api/v4/stock-prices/detail", params)
+    raise ValueError("price-version must be v3 or v4")
+
+
+def fetch_price_rows(code: str, version: str) -> list[dict[str, Any]]:
+    """Select one price contract. Never retry a failed lookup on another route."""
+    result = get_result(price_details_path(code, version))
+    if version == "v4":
+        if not isinstance(result, dict):
+            raise RuntimeError("Unexpected v4 stock price object")
+        rows = result.get("prices")
+    else:
+        rows = result
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise RuntimeError("Unexpected price details response shape")
+    if version == "v4" and any(not isinstance(row.get("productCode"), str) for row in rows):
+        raise RuntimeError("Unexpected v4 price row without a productCode")
+    if version == "v4":
+        product_code = normalize_product_code(code)
+        return [row for row in rows if row["productCode"] == product_code]
+    return rows
 
 
 def render_json(payload: Any) -> str:

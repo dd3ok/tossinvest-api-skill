@@ -378,7 +378,7 @@ class SectorScriptTests(unittest.TestCase):
             indicator_code="SPX.CBI",
         )
         self.assertEqual(get_result.call_count, 6)
-        self.assertEqual(payload["_meta"]["catalogCheckedAt"], "2026-09-07")
+        self.assertEqual(payload["_meta"]["catalogCheckedAt"], "2026-12-13")
         self.assertEqual(payload["_meta"]["transport"], "rest_snapshot")
         self.assertEqual(payload["_meta"]["pagination"]["stocks"]["pageSize"], 10)
         self.assertEqual(payload["_meta"]["pagination"]["news"]["pageSize"], 5)
@@ -1070,6 +1070,21 @@ class CalendarScriptTests(unittest.TestCase):
         finally:
             calendar.api.get_result = original_get_result
 
+    def test_null_analysis_preserves_economic_detail(self):
+        detail = {
+            "announcementDate": "2026-09-01",
+            "announcementTime": "23:00:00",
+            "indicatorDetail": {"ric": "USPMI=ECI"},
+            "historicalData": [{"actualValue": 0}],
+        }
+        with patch.object(calendar.api, "get_result", side_effect=[detail, None]) as get:
+            result = calendar.fetch_economic_indicator_detail(
+                ric="USPMI=ECI", announcement_date="2026-09-01", include_analysis=True
+            )
+        self.assertIs(result["result"], detail)
+        self.assertIsNone(result["analysis"])
+        self.assertEqual(get.call_count, 2)
+
     def test_fetch_economic_detail_rejects_non_dictionary_analysis(self):
         def fake_get_result(path, **kwargs):
             if path.startswith("/api/v1/calendar/economic-indicators/"):
@@ -1078,7 +1093,7 @@ class CalendarScriptTests(unittest.TestCase):
                     "announcementTime": "23:00:00",
                     "indicatorDetail": {"ric": "USPMI=ECI"},
                 }
-            return None
+            return ["bad analysis"]
 
         original_get_result = calendar.api.get_result
         try:
@@ -1168,6 +1183,7 @@ class JsonOnlyScriptCliTests(unittest.TestCase):
             "indices.py",
             "market_search.py",
             "page_api_check.py",
+            "public_page.py",
             "quote.py",
             "screener_count.py",
             "stock_chart.py",
@@ -1179,10 +1195,10 @@ class JsonOnlyScriptCliTests(unittest.TestCase):
         for script_name in script_names:
             with self.subTest(script=script_name):
                 result = subprocess.run(
-                    [sys.executable, str(ROOT / "scripts" / script_name), "--help"],
+                    [sys.executable, "-X", "utf8", str(ROOT / "scripts" / script_name), "--help"],
                     check=True,
                     capture_output=True,
-                    text=True,
+                    encoding="utf-8",
                 )
                 self.assertIn("--format {json}", result.stdout)
 
@@ -1310,10 +1326,16 @@ class DashboardRankingScriptTests(unittest.TestCase):
 
     def test_help_mentions_signals_mode(self):
         result = subprocess.run(
-            [sys.executable, str(ROOT / "scripts" / "dashboard_ranking.py"), "--help"],
+            [
+                sys.executable,
+                "-X",
+                "utf8",
+                str(ROOT / "scripts" / "dashboard_ranking.py"),
+                "--help",
+            ],
             check=True,
             capture_output=True,
-            text=True,
+            encoding="utf-8",
         )
         self.assertIn("signals", result.stdout)
         self.assertIn("indicator", result.stdout)
@@ -3526,6 +3548,7 @@ class PageApiCheckScriptTests(unittest.TestCase):
         plan = page_api_check.build_check_plan(
             "A005930",
             ["order", "analytics", "news", "transaction-status"],
+            company_code="005930",
             start="2026-04-01",
             end="2026-04-24",
             news_size=5,

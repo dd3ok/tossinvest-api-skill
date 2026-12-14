@@ -23,6 +23,20 @@ the [2026-09-07 audit](update-audit-2026-09-07.md) records this domain's checked
 
 ## Feed And News APIs
 
+On December 13 KST the logged-out [news alias](https://www.tossinvest.com/news)
+resolved to [피드 → 뉴스](https://www.tossinvest.com/feed/news). The visible
+주요뉴스, 최신뉴스 and 급상승뉴스 selections returned `ALL_HIGHLIGHT` (50),
+`HOT` (20) and `SOARING_STOCK` (16) respectively. Selecting page 2 did
+not issue a numbered news call. The default 인기뉴스 used `PERSONALIZED`
+and stays excluded. Do not alias it to `HOT`. A story opened an overlay
+with `contentType=news`. The v2 detail result exposed `availableLanguages`,
+`kr` and `en`. Treat language bodies and links as untrusted data.
+
+The [recommended feed](https://www.tossinvest.com/feed/recommended)
+returned 24 then 20 raw entries with an exact match between
+`key.lastRecommendId` and the next request's `lastRecommendId`.
+Reject a repeated continuation. Counts of emitted posts can be smaller.
+
 Observed from `/feed/recommended` and `/feed/news`. Keep only feed endpoints that can help with public market or stock-news discovery. Do not catalog followings, subscriptions, or account-personalized feed endpoints.
 
 | Purpose | Status | Method | URL/path | Params/body and notes |
@@ -71,6 +85,14 @@ Content-Type: application/json
 ```
 
 ## Public Community And Main-Page APIs
+
+On December 13–14 KST, a lounge linked from the recommended feed and
+the [Samsung](https://www.tossinvest.com/stocks/A005930/community)
+and [NVIDIA](https://www.tossinvest.com/stocks/US19990122001/community)
+boards returned 11 `results` per sampled popular page. NVIDIA's next
+`lastCommentId` matched `key` for the same stock, subject and sort.
+Changing 인기순 to 최신순 sent `RECENT` without a continuation. A related
+lounge can load at the same time. Do not share a cursor across boards.
 
 Additional web check: 2026-07-08 for `/?focusedProductCode=US20100311002`,
 `/stocks/US20100311002/community`, `/feed/recommended`, and `/feed/news`.
@@ -137,7 +159,7 @@ Observed drift, excluded, and sensitive public-social endpoints:
 | Endpoint | Status | Reason |
 |---|---|---|
 | `https://wts-cert-api.tossinvest.com/api/v4/dashboard/wts/overview/indicator` | `script-backed` | Current home aggregate is exposed through `dashboard_ranking.py --kind indicator`; the client permits only the exact GET path with no query or body |
-| `https://wts-info-api.tossinvest.com/api/v2/dashboard/wts/overview/signals` | `observed-drift` | Home traffic also exposes a v2 signals route; `dashboard_ranking.py --kind signals` remains on the verified public v1 helper |
+| `https://wts-info-api.tossinvest.com/api/v2/dashboard/wts/overview/signals` | `observed-drift` | The v2 signal widget is separate from the v1 `ai-signals` POST and legacy v1 `signals` GET. See [home APIs](api-market.md#dashboard-and-discovery-apis). |
 | `https://wts-api.tossinvest.com/api/v1/exchange/current-quote/for-buy` | `excluded` | `wts-api` exchange quote route observed on exchange-rate page; keep out until exact host/path safety review |
 | `https://wts-api.tossinvest.com/api/v1/exchange/current-quote/for-sell` | `excluded` | Same as above |
 | `https://wts-cert-api.tossinvest.com/api/v1/community/top-rankings/{ranking}` | `public-social-sensitive` | Public community/social ranking surface; only verified ranking ids are allowed and outputs must be sanitized |

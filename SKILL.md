@@ -12,9 +12,11 @@ Look up public data visible on `tossinvest.com`. Choose the script or browser wo
 
 Use Python 3.14.7, the sole supported runtime, with network access.
 
-For page coverage, tabs, paging and standalone availability, read the
-[November public-page check](references/api-catalog.md#november-2026-public-page-check).
-For a financial statement lookup returning HTTP 400, use the [verified statement tab and table row](references/api-stock.md#december-2026-cash-flow-check) on the public analytics page.
+For current displayed values, check [December availability](references/api-catalog.md#december-2026-public-page-check)
+first. All 13 standalone HTTP samples returned 400 despite working public pages.
+Use `scripts/public_page.py` to get a verified page link and tab selections offline.
+Add `--read` for one fresh logged-out Chromium view with optional Playwright.
+See the [page recipes](references/script-cookbook.md#public-pages) for coverage.
 News and filings resolve metadata `companyCode`; stock comments resolve metadata
 `guid`. Neither identifier can be inferred safely from a product code.
 
@@ -24,7 +26,7 @@ This skill wraps public web data, not TossInvest's separate OAuth-based Open API
 For official integration, authentication or rate-limit questions, read
 [the official boundary](references/official-openapi-boundary.md) and
 `developers.tossinvest.com/docs`. For official documentation changes and saved
-comparison evidence, use [the official update audit](references/official-api-audit-2026-09-16.md).
+comparison evidence, use [the official update audit](references/official-api-audit-2026-12-13.md).
 
 ## When Not To Use
 
@@ -40,11 +42,12 @@ comparison evidence, use [the official update audit](references/official-api-aud
 
 | User intent | Prefer | Reference |
 | --- | --- | --- |
+| Public link, displayed quote, company news or filings, financial statement table, daily index prices or net buying, industry stock/ETF/news page | `scripts/public_page.py --view …`, add `--read` for a snapshot | [Page recipes](references/script-cookbook.md#public-pages) |
 | Stock summary, metadata, overview | `scripts/stock_summary.py` | [Stock and price shapes](references/response-notes.md#stock-and-price-shapes) |
-| Display ticker or symbol resolution for later product-code calls | `scripts/stock_page.py --no-ai-detail --no-comments` | [Stock summary APIs](references/api-stock.md#stock-summary-apis) |
+| Display ticker or symbol resolution for later product-code calls | `scripts/public_page.py --read --view quote` for a resolved US page, `scripts/stock_page.py --no-ai-detail --no-comments` for direct HTTP | [Stock summary APIs](references/api-stock.md#stock-summary-apis) |
 | Stock main-page composite with price, AI detail, public status helpers, and sanitized public comments | `scripts/stock_page.py` | [Public community and main-page APIs](references/api-community.md#public-community-and-main-page-apis) |
 | Current quote, order book, intraday ticks | `scripts/quote.py` | [Stock summary APIs](references/api-stock.md#stock-summary-apis) |
-| KR/US candles, RSI, SMA, EMA, MACD, Bollinger Bands | `scripts/stock_chart.py` | [Stock candle contracts and identifiers](references/api-stock.md#chart-apis) |
+| KR/US candles, RSI, SMA, EMA, MACD, Bollinger Bands | `scripts/stock_chart.py --read-page` for current public chart data, `scripts/stock_chart.py` for direct HTTP | [Stock candle contracts and identifiers](references/api-stock.md#chart-apis) |
 | Filings or company news | `scripts/filings.py`, `scripts/news.py` | [Filings and news APIs](references/api-stock.md#filings-and-news-apis) |
 | Financial statements, estimates, valuation; dividend summary, year-range or yield history | `scripts/financials.py` (`--kind dividend-summary`, `dividend-years`, `dividend-yield-history`) | [Analytics API contracts](references/api-stock.md#analytics-apis) |
 | Investor trading trend, broker ranking, public transaction-status credit/lending/short-selling/CFD tabs (not account credit/margin), pension fund | `scripts/trading_trend.py`, `scripts/pension_fund_trend.py` | [Financials and investor trend](references/script-cookbook.md#financials-and-investor-trend); [Transaction status shapes](references/response-notes.md#transaction-status-shapes) |
@@ -58,7 +61,7 @@ comparison evidence, use [the official update audit](references/official-api-aud
 | Sanitized recommended feed posts and public community rankings, plus news discovery | `scripts/feed.py` | [Feed and news APIs](references/api-community.md#feed-and-news-apis) |
 | Sanitized public stock/lounge comments, replies, and community post permalinks | `scripts/community_comments.py` | [Comment GUIDs, cursors and sanitization](references/api-community.md#public-community-and-main-page-apis) |
 | Screener counts, filter metadata, RSI filters, price/technical presets | `scripts/screener_count.py` | [Screener cookbook](references/script-cookbook.md#screener); [examples/filters](examples/filters) |
-| Page-level stock API smoke checks | `scripts/page_api_check.py` (KR only); `scripts/community_comments.py` separately for social pages | [Page API smoke checks](references/script-cookbook.md#page-api-smoke-checks) |
+| Page-level stock API smoke checks | `scripts/page_api_check.py --plan-only --web-variants` to inspect requests offline (KR only), `scripts/community_comments.py` separately for social pages | [Page API smoke checks](references/script-cookbook.md#page-api-smoke-checks) |
 | Bounded public KR/US stock trade, public index, or crypto VWAP stream | `scripts/websocket_prices.py` after optional dependency install | [Available logged-out channels](references/websocket-api-reference.md#available-logged-out-page-channels); [WebSocket cookbook](references/script-cookbook.md#real-time-websocket-streams) |
 | Unofficial WebSocket API reference or new market-stream client work | Browser observation plus memory-only runtime guest metadata | [Evidence and security status](references/websocket-api-reference.md#status-and-security-boundary); [Safe verification](references/websocket-api-reference.md#safe-verification) |
 | Official Open API distinction or official rate-limit question | Official docs only; no bundled script | [Official API shape](references/official-openapi-boundary.md#official-api-shape) |
@@ -75,14 +78,15 @@ host rules, or page evidence, start with the
 
 ## Input And Output Contract
 
-- Distinguish a KR stock code (`A005930`), US display ticker (`NVDA`), TossInvest product/source code (`US20100311002`), numeric TICS ID (`79`), case-sensitive index code (`SPX.CBI`), and public bond GUID. Resolve a display symbol through the verified `code-or-symbol` route before a US chart or WebSocket call that requires a product/source code.
+- Distinguish a KR stock code (`A005930`), US display ticker (`NVDA`), TossInvest product/source code (`US20100311002`), numeric TICS ID (`79`), case-sensitive index code (`SPX.CBI`), and public bond GUID. For a US chart or WebSocket call use `productCode` from a verified ticker page read or `code-or-symbol` metadata. An offline plan cannot resolve a ticker.
 - Report the runtime fetch time separately from the endpoint catalog's checked date. Label REST results as snapshots, WebSocket values as events, and RSI/MACD/Bollinger values as local calculations.
+- For a screen read, cite the returned URL, tab, sort, unit and `readAt`. A visible page number, an opaque API cursor and a server page are different. Follow only the returned continuation for the same widget and filters. Stop at the requested scope, a terminal flag or a missing/repeated continuation. See [paging rules](references/response-notes.md#paging-by-widget).
 - TradingView chart studies use `c-chart` candles; `stock_chart.py` computes supported indicators locally. Do not present those calculations as TossInvest API fields.
 - Preserve the applied nation, duration, sort, page, and comparison inputs in composite output when the script exposes them. Do not describe local safety caps as server limits.
 
 ## Workflow
 
-1. For normal lookups, choose a bundled script from the routing table. For the standalone failures in the November public-page check, use the matching logged-out page when a browser is available. Report the displayed values and label their source.
+1. Match the requested product, tab, order, market, period and page. For known standalone failures use the logged-out view first. If no browser is available, provide the link and say which values remain unverified. A link or a historical example is never a current quote.
 2. Prefer `wts-info-api.tossinvest.com` read-only endpoints. Use `wts-cert-api.tossinvest.com` only for unauthenticated public page data or metadata in cataloged or script-backed endpoint families.
 3. For WebSocket questions or implementation, read [references/websocket-api-reference.md](references/websocket-api-reference.md) and follow its evidence labels, supported destinations, and runtime limits. Do not promote `observed-code`, experimental, login-gated, or unverified channels to client-supported status. For API-reference or client work, cover the server, STOMP lifecycle, channel/destination, receive operation, message envelope, payload fields, and evidence status; distinguish protocol standards from site observations. Explain repeated STOMP `MESSAGE` events using its [HTTP snapshot and stream semantics](references/websocket-api-reference.md#http-snapshot-and-stream-semantics).
 4. When explicitly asked to re-verify missing or drifted endpoints, start from [Known Observed Pages](references/api-catalog.md#known-observed-pages), then follow [references/capture-workflow.md](references/capture-workflow.md). Catalog only useful public stock, market, news, feed, or community calls; exclude telemetry and personalization. The memory-only guest bootstrap above is the sole session-metadata exception.
@@ -102,8 +106,8 @@ For example, replace the placeholder below with the loaded skill's actual direct
 
 ```bash
 skill_root="/absolute/path/to/tossinvest-web-api"
-python3 "$skill_root/scripts/stock_summary.py" --help
-python3 "$skill_root/scripts/stock_summary.py" --code A005930 --no-overview
+python3 "$skill_root/scripts/public_page.py" --help
+python3 "$skill_root/scripts/public_page.py" --view quote --code A005930
 ```
 
 For WebSocket work, use the virtual environment's absolute interpreter path after
@@ -113,7 +117,11 @@ including the Windows Python path substitution. HTTP scripts use only the standa
 
 `page_api_check.py --pages order` is an order page read-only smoke check only; it does not call order placement or mutation APIs.
 
-For US stock candles, use an observed TossInvest product/source code such as `US20100311002`, not the display ticker (`SPY`, `QQQ`, `NVDA`, `BRK.B`). Use `day:1` or `min:1` unless a current browser capture verifies another accepted range. A display-ticker HTTP 400 is a code-resolution or candle-compatibility failure, not proof that the live quote/chart path is absent.
+For a current chart, `stock_chart.py --read-page` uses the same optional
+browser setup as `public_page.py --read`. `--web-chart` selects a direct HTTP
+query shape. Choose the source up front. Never retry across transports.
+
+For US stock candles, use an observed TossInvest product/source code such as `US20100311002`, not the display ticker (`SPY`, `QQQ`, `NVDA`, `BRK.B`). Use `day:1` or `min:1` for daily or minute candles. Weekly and monthly charts use `week:1` and `month:1`. See [chart presets](references/script-cookbook.md#charts-and-local-indicators). A display-ticker HTTP 400 is a code-resolution or candle-compatibility failure, not proof that the live quote/chart path is absent.
 
 ## Lookup Failures
 
@@ -134,7 +142,7 @@ Users normally should not need to include the skill name. Natural prompts like t
 - `TossInvest 스크리너에서 RSI 과매도 조건에 해당하는 한국 주식을 찾아줘.`
 - `문서화되지 않은 read-only 주식 페이지 endpoint를 찾기 위해 TossInvest 네트워크 호출을 조사해줘.`
 
-Prefer bundled scripts for direct lookups. For capture or sensitive-host work, follow the Workflow safety step above.
+For direct lookups use the matching bundled script. Follow the Workflow safety step before capture or sensitive-host work.
 
 Use [examples/filters](examples/filters) as starting JSON bodies for `--filters-file` when combining multiple screener filters.
 

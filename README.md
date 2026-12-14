@@ -7,7 +7,7 @@
 `tossinvest.com`의 공개 주식·시장 데이터를 **에이전트와 Python CLI에서 읽기 전용으로 조회**하는 스킬입니다.
 비공식 프로젝트이며 로그인·계좌·주문이나 투자 조언은 지원하지 않습니다.
 
-**2026-11-19 조회 상태** · 비로그인 웹에서 열린 삼성전자 종목 정보·뉴스, 코스피 지수, 월간 캘린더가 독립 Python 요청에서는 HTTP 400을 반환했습니다. 해당 데이터는 공개 화면에서 확인할 수 있습니다. [화면별 조회 상태와 페이징](references/api-catalog.md#november-2026-public-page-check)
+**2026년 12월 14일 확인** · 비로그인 화면에서 보이는 종목·뉴스·공시·지수·산업 등 13개 표본이 독립 HTTP 요청에서는 모두 400을 반환했습니다. 현재 표시값은 아래 공개 화면 조회부터 사용하세요. [화면별 확인 결과](references/public-pages-audit-2026-12-14.md)와 [공식 Open API 변경 내역](references/official-api-audit-2026-12-13.md)을 구분해 정리했습니다.
 
 [설치](#설치) · [빠른 시작](#빠른-시작) · [지원 범위](#지원-범위) · [문서 안내](#문서-안내) · [변경 이력](CHANGELOG.md)
 
@@ -68,12 +68,29 @@ OpenClaw에서는 `openclaw skills list --eligible`과 `openclaw skills info tos
 토스증권 기준으로 A005930의 종목 요약과 현재 시세를 조회해줘.
 ```
 
-직접 CLI를 실행할 때는 **Python 3.14.7**을 사용합니다. HTTP 조회는 표준 라이브러리로 실행합니다.
-스킬이 설치된 폴더(저장소 루트)에서 다음 명령을 실행하면 JSON 결과가 출력됩니다.
+CLI는 **Python 3.14.7**을 사용합니다. 스킬 폴더에서 아래 명령을 실행하면 인터넷에 접속하지 않고 공개 주소와 선택할 탭을 JSON으로 출력합니다. 브라우저에서 링크를 열고 해당 탭을 선택하세요.
 
 ```bash
-python3 scripts/stock_summary.py --code A005930 --no-overview
+python3 scripts/public_page.py --view financials --code A000660 --statement cash-flow --period quarter
 ```
+
+결과의 `url`을 열고 `controls`에 나온 순서대로 선택하세요. 위 예시에서는 **종목정보 → 재무 → 현금흐름표 → 분기**입니다. 지수와 산업 화면에서는 해당 표 안에서 페이지 번호를 선택하세요.
+
+표시값까지 읽으려면 Playwright와 Chromium을 한 번 설치한 뒤 `--read`를 붙입니다. 실행할 때마다 비로그인 브라우저를 새로 열고 요청한 화면 하나를 읽은 뒤 닫습니다.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install playwright==1.66.0
+.venv/bin/python -m playwright install --only-shell chromium
+.venv/bin/python scripts/public_page.py --read --view quote --code A005930
+.venv/bin/python scripts/public_page.py --read --view filings --code NVDA --limit 3
+.venv/bin/python scripts/public_page.py --read --view index-flow --code KGG01P --page 2
+.venv/bin/python scripts/stock_chart.py --read-page --code US19990122001 --securities-type us-s --range week:1 --count 61 --rsi-period 14
+```
+
+Windows에서는 `.venv/bin/python`을 `.venv/Scripts/python.exe`로 바꿉니다. 표의 단위와 `readAt`(UTC)을 함께 확인하세요. `readAt`은 화면을 읽은 시각이고 시세의 체결 시각은 별도로 확인해야 합니다. [공개 화면별 명령](references/script-cookbook.md#public-pages)에 시장·정렬·기간·쪽 선택 방법이 있습니다.
+
+일반 HTTP 스크립트는 표준 라이브러리만 사용합니다. 독립 HTTP가 작동하는 환경에서는 `python3 scripts/stock_summary.py --code A005930 --no-overview`로 종목 요약을 확인할 수 있습니다. 오류가 나면 같은 요청을 반복하지 마세요.
 
 `python3 --version`이 `Python 3.14.7`인지 확인하세요. Windows에서는 `py -3.14`로 바꿀 수 있지만, `3.14` 명령 이름만으로 패치 버전이 고정되지는 않습니다.
 다른 작업 폴더에서는 로드된 `SKILL.md`가 있는 디렉터리를 기준으로 스크립트와 번들 파일의 절대경로를 사용하세요. 상대 입력·출력 경로는 실행한 작업 폴더 기준입니다.
@@ -82,7 +99,7 @@ python3 scripts/stock_summary.py --code A005930 --no-overview
 <details>
 <summary>WebSocket 수신 설정</summary>
 
-WebSocket 수신에만 잠금된 선택 의존성이 필요합니다. 프로젝트 전용 가상환경에 설치하세요.
+WebSocket 수신용 선택 의존성은 버전과 파일 해시를 고정했습니다. 프로젝트 전용 가상환경에 설치하세요.
 
 ```bash
 python3.14 --version  # Python 3.14.7인지 확인
@@ -95,6 +112,8 @@ Windows에서는 `py -3.14 -m venv .venv`로 생성하고 `.venv/bin/python`을 
 다른 채널은 [수신 예제](references/script-cookbook.md#real-time-websocket-streams)와 [WebSocket 클라이언트 운영 제한](#websocket-클라이언트-운영-제한)을 확인하세요.
 
 </details>
+
+`stock_chart.py --read-page`는 공개 차트에 표시된 상품과 봉 주기의 첫 응답에서 필요한 캔들만 읽습니다. `--web-chart`는 독립 HTTP 요청의 매개변수만 바꿉니다. [차트 조회와 계산](references/script-cookbook.md#charts-and-local-indicators)에서 기간과 건수 제한을 확인하세요.
 
 미국 주식 차트에는 `US20100311002` 같은 TossInvest 상품/소스 코드가 필요합니다. `SPY`, `NVDA` 같은 표시 티커를 그대로 넣으면 HTTP 400이 날 수 있습니다. [코드 선택 안내](references/script-cookbook.md#charts-and-local-indicators)를 참고하세요.
 
@@ -125,6 +144,7 @@ python3 scripts/dashboard_ranking.py --kind live-chart --live-chart biggest_mark
 
 | 하고 싶은 일 | 제공 기능 |
 | --- | --- |
+| 공개 화면에서 읽기 | 표시 시세, 뉴스·공시 링크, 재무제표 3종, 지수 일별 시세·순매수, 산업별 주식·ETF·뉴스 |
 | 종목 살펴보기 | 국내·미국 종목 요약, 현재가·호가, 재무·배당, 투자자 동향 |
 | 차트 분석하기 | 캔들 조회와 RSI·SMA·EMA·MACD·Bollinger Bands의 로컬 계산 |
 | 시장 탐색하기 | 검색, 랭킹, 섹터·ETF, 지수·환율·채권·원자재, 캘린더, 스크리너 |
@@ -202,6 +222,8 @@ python3 -m pip check
 
 | 찾는 내용 | 문서 |
 | --- | --- |
+| 실제 접속 결과와 탭별 이동 | [12월 공개 화면 점검](references/public-pages-audit-2026-12-14.md) |
+| 공식 문서 버전·신규 API·변경된 필드 | [12월 명세 비교](references/official-api-audit-2026-12-13.md) |
 | 실행 명령과 옵션 조합 | [실행 예제](references/script-cookbook.md) |
 | API 목록과 확인 상태 | [API 카탈로그](references/api-catalog.md) |
 | 종목 시세·차트·재무·공시 | [종목 API](references/api-stock.md) |
@@ -226,6 +248,8 @@ python3 -m pip check
 이 스킬은 토스증권의 공식 Open API 클라이언트가 아니며, 공식 API 앱 설정·OAuth 토큰·계좌 헤더·IP 등록이 필요하지 않습니다. [공식 API와의 구분](references/official-openapi-boundary.md)을 참고하세요.
 WebSocket의 임시 게스트 연결값은 실행 중 메모리에만 유지하고 출력·로그·파일에 남기지 않습니다.
 `wts-cert-api.tossinvest.com`은 공개 페이지에서 확인되고 카탈로그에 있거나 스크립트로 검증된 엔드포인트군만 사용합니다. 쿠키·인증 헤더·계좌 식별자·개인 데이터가 필요한 요청은 제외합니다.
+`python3 scripts/page_api_check.py --code A005930 --pages order,news --plan-only --web-variants`로 종목 화면에 연결된 주요 요청을 인터넷 접속 없이 확인할 수 있습니다. 회사 코드가 필요한 위치는 `{companyCode}`로 표시합니다. 공시 링크 등에서 이미 확인한 회사 코드가 있다면 `--company-code`로 지정하세요. 예를 들어 국내 ETF `A0162Z0`의 회사 코드는 `EFKSP0162Z0`입니다.
+
 새 API를 조사할 때는 [캡처 절차](references/capture-workflow.md)와 [안전 규칙](references/safety-rules.md)을 먼저 확인하세요.
 
 ---

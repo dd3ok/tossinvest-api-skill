@@ -4,8 +4,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 import math
+import re
+from datetime import UTC, datetime
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import tossinvest_api as api
 
@@ -13,7 +17,7 @@ MAX_CANDLE_COUNT = 500
 ALLOWED_SECURITIES_TYPES = {"kr-s", "us-s"}
 ALLOWED_RANGES = {"min:1", "day:1", "week:1", "month:1"}
 ALLOWED_SESSIONS = {"all"}
-ALLOWED_INVEST_MODES = {"krx"}
+ALLOWED_INVEST_MODES = {"krx", "integrated"}
 ALLOWED_CURRENCIES = {"KRW", "USD"}
 
 
@@ -32,6 +36,10 @@ def build_chart_path(
     range_value = _require_choice("range_value", range_value, ALLOWED_RANGES)
     session = _require_optional_choice("session", session, ALLOWED_SESSIONS)
     invest_mode = _require_optional_choice("invest_mode", invest_mode, ALLOWED_INVEST_MODES)
+    if invest_mode == "integrated" and (
+        securities_type != "kr-s" or range_value != "day:1" or session is not None
+    ):
+        raise ValueError("integrated is verified only for KR day:1 candles without --session")
     currency = _require_optional_choice(
         "currency", currency, ALLOWED_CURRENCIES, normalize=str.upper
     )
@@ -39,7 +47,7 @@ def build_chart_path(
         f"/api/v1/c-chart/{securities_type}/{api.normalize_product_code(code)}/{range_value}",
         {
             "count": count,
-            "from": from_datetime,
+            "from": api.chart_cursor(from_datetime),
             "session": session,
             "investMode": invest_mode,
             "useAdjustedRate": use_adjusted_rate,
@@ -165,6 +173,102 @@ def add_macd(
     return _add_calculated_values(enriched, "macdHistogram", histogram)
 
 
+def displayed_candles(data: Any, code: str, count: int) -> dict[str, Any]:
+    """Keep only public chart columns. Never pass through the browser response."""
+    if not isinstance(data, dict) or data.get("code") != code:
+        raise RuntimeError("Unexpected chart product")
+    rows = data.get("candles")
+    if not isinstance(rows, list) or not 0 < len(rows) <= MAX_CANDLE_COUNT:
+        raise RuntimeError("Unexpected page chart size")
+    candles = []
+    previous = None
+    for row in rows[:count]:
+        if not isinstance(row, dict) or not isinstance(row.get("dt"), str):
+            raise RuntimeError("Missing candle time")
+        ts = datetime.fromisoformat(api.chart_cursor(row["dt"]))
+        if previous is not None and ts >= previous:
+            raise RuntimeError("Expected newest-first chart timestamps")
+        previous = ts
+        clean = {"dt": row["dt"]}
+        for key in ("open", "high", "low", "close", "volume", "base", "amount"):
+            value = row.get(key)
+            if key in {"amount", "base"} and value is None:
+                continue
+            if type(value) not in (int, float) or not math.isfinite(value):
+                raise RuntimeError("Unexpected chart number")
+            clean[key] = value
+        candles.append(clean)
+    return {"code": code, "candles": candles}
+
+
+def read_page_chart(code: str, market: str, interval: str, count: int) -> dict[str, Any]:
+    """Read one initial chart request made by the selected public chart control."""
+    import public_page
+
+    product = api.normalize_product_code(code)
+    pattern = {"kr-s": r"A[0-9A-Z]{6}", "us-s": r"US[0-9]{6,25}"}
+    if not re.fullmatch(pattern[market], product):
+        raise ValueError("Use the product code matching --securities-type for a chart page")
+    batch = 300 if interval == "day:1" else 450
+    api.require_int_range("count", count, minimum=1, maximum=batch)
+    expected = build_chart_path(product, market, interval, batch, None, None, True)
+    plan = {"view": "quote", "url": f"{public_page.ORIGIN}/stocks/{product}/order"}
+
+    def match(request_path: str):
+        path, query = request_path.split("?", 1)
+
+        def selected(response: Any) -> bool:
+            url = urlsplit(response.url)
+            return (
+                response.request.method == "GET"
+                and f"{url.scheme}://{url.netloc}{url.path}" == api.BASE_URL + path
+                and parse_qs(url.query, keep_blank_values=True) == parse_qs(query)
+            )
+
+        return selected
+
+    with public_page.fresh_page() as page:
+        # The control renders before the initial daily chart is ready for a change.
+        daily = build_chart_path(product, market, "day:1", 300, None, None, True)
+        with page.expect_response(match(daily), timeout=18000) as initial:
+            public_page.open_view(page, plan)
+        response = initial.value
+        if response.status != 200 or response.finished():
+            raise RuntimeError("Initial public chart unavailable")
+        if interval != "day:1":
+            tools = page.locator('[data-section-name="종목상세__차트"]')
+            tools.frame_locator("iframe").locator("canvas").first.wait_for(state="attached")
+            with page.expect_response(match(expected)) as captured:
+                if interval == "min:1":
+                    tools.get_by_role("button", name=re.compile(r"^1분")).click()
+                    page.get_by_text("1분", exact=True).click()
+                else:
+                    label = {"week:1": "주", "month:1": "월"}[interval]
+                    tools.get_by_role("button", name=label, exact=True).click()
+            response = captured.value
+        if response.status != 200:
+            raise RuntimeError("Chart unavailable on this public page")
+        public_page.checked_location(plan, page.url)
+        raw = response.body()
+        if len(raw) > 1024 * 1024:
+            raise RuntimeError("Chart exceeded the page reader limit")
+        try:
+            result = api.result_or_raise(json.loads(raw))
+        except ValueError, RuntimeError, RecursionError:
+            raise RuntimeError("Unexpected public chart response") from None
+        chart = displayed_candles(result, product, count)
+        return {
+            "code": product,
+            "source": "logged-out-page-chart",
+            "url": plan["url"],
+            "readAt": datetime.now(UTC).isoformat(timespec="seconds"),
+            "path": expected,
+            "requestedCount": count,
+            "returnedCount": len(chart["candles"]),
+            "chart": chart,
+        }
+
+
 def fetch_chart(
     code: str,
     *,
@@ -185,6 +289,7 @@ def fetch_chart(
     macd_fast: int,
     macd_slow: int,
     macd_signal: int,
+    read_page: bool = False,
 ) -> dict[str, Any]:
     count = api.require_int_range("count", count, minimum=1, maximum=MAX_CANDLE_COUNT)
     for name, periods in (
@@ -219,12 +324,20 @@ def fetch_chart(
         from_datetime,
         currency,
     )
-    chart = api.get_result(path)
-    payload: dict[str, Any] = {
-        "code": api.normalize_product_code(code),
-        "path": path,
-        "chart": chart,
-    }
+    if read_page:
+        if (
+            session
+            or invest_mode
+            or currency
+            or from_datetime is not None
+            or use_adjusted_rate is not True
+        ):
+            raise ValueError("Page charts use only the initial adjusted chart and page defaults")
+        payload = read_page_chart(code, securities_type, range_value, count)
+        chart = payload["chart"]
+    else:
+        chart = api.get_result(path)
+        payload = {"code": api.normalize_product_code(code), "path": path, "chart": chart}
     indicators: dict[str, Any] = {}
     if rsi_period is not None:
         chart = dict(chart)
@@ -307,22 +420,35 @@ def main() -> int:
     parser.add_argument("--count", type=int, default=61, help="Number of candles")
     parser.add_argument(
         "--session",
-        default="all",
         choices=sorted(ALLOWED_SESSIONS),
-        help="Verified session query value",
+        help="Session selector (default all for the original krx preset)",
     )
     parser.add_argument(
         "--invest-mode",
-        default="krx",
         choices=sorted(ALLOWED_INVEST_MODES),
-        help="Verified investMode query value",
+        help="krx (original default) or integrated (KR daily widget)",
+    )
+    transport = parser.add_mutually_exclusive_group()
+    transport.add_argument(
+        "--read-page",
+        action="store_true",
+        help="Use one clean browser view's adjusted candles (day up to 300, others 450)",
+    )
+    transport.add_argument(
+        "--web-chart",
+        action="store_true",
+        help="Match the main chart by omitting session and investMode",
     )
     parser.add_argument(
         "--no-adjusted-rate",
         action="store_true",
         help="Send useAdjustedRate=false instead of the observed default true",
     )
-    parser.add_argument("--from", dest="from_datetime", help="Optional from query value")
+    parser.add_argument(
+        "--from",
+        dest="from_datetime",
+        help="Exact nextDateTime including timezone from a previous chart response",
+    )
     parser.add_argument(
         "--currency", choices=sorted(ALLOWED_CURRENCIES), help="Optional currency query value"
     )
@@ -372,13 +498,20 @@ def main() -> int:
     parser.add_argument("--output", help="Write JSON output to a file")
     args = parser.parse_args()
 
+    page_shape = args.web_chart or args.read_page
+    if page_shape and (args.session or args.invest_mode):
+        parser.error("--web-chart and --read-page exclude --session and --invest-mode")
+    if args.invest_mode == "integrated" and args.session:
+        parser.error("the integrated daily widget omits --session")
+    session = None if page_shape or args.invest_mode == "integrated" else args.session or "all"
+    invest_mode = None if page_shape else args.invest_mode or "krx"
     payload = fetch_chart(
         args.code,
         securities_type=args.securities_type,
         range_value=args.range_value,
         count=args.count,
-        session=args.session,
-        invest_mode=args.invest_mode,
+        session=session,
+        invest_mode=invest_mode,
         use_adjusted_rate=not args.no_adjusted_rate,
         from_datetime=args.from_datetime,
         currency=args.currency,
@@ -391,6 +524,7 @@ def main() -> int:
         macd_fast=args.macd_fast,
         macd_slow=args.macd_slow,
         macd_signal=args.macd_signal,
+        read_page=args.read_page,
     )
     api.emit_output(api.render_json(payload), args.output)
     return 0

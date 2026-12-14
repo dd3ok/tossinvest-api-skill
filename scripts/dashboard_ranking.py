@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 from typing import Any
 
 import tossinvest_api as api
@@ -198,6 +199,25 @@ def fetch_overview_signals(product_codes: list[str]) -> dict[str, Any]:
     }
 
 
+def fetch_ai_signals(product_codes: list[str]) -> dict[str, Any]:
+    codes = list(dict.fromkeys(api.normalize_product_code(code) for code in product_codes))
+    api.require_int_range("signal codes", len(codes), minimum=1, maximum=100)
+    if any(not re.fullmatch(r"[A-Z0-9][A-Z0-9._-]{0,47}", code) for code in codes):
+        raise ValueError("signal codes must be public product codes")
+    result = api.get_result(
+        "/api/v1/dashboard/wts/overview/ai-signals", method="POST", body={"productCodes": codes}
+    )
+    if (
+        not isinstance(result, dict)
+        or not isinstance(result.get("signals"), list)
+        or not all(
+            isinstance(row, dict) and row.get("productCode") in codes for row in result["signals"]
+        )
+    ):
+        raise RuntimeError("Unexpected TossInvest response: AI signals are missing")
+    return {"kind": "ai-signals", "codes": codes, "result": result}
+
+
 def fetch_overview_indicator() -> dict[str, Any]:
     return {
         "kind": "indicator",
@@ -214,7 +234,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--kind",
-        choices=["indicator", "overview", "live-chart", "investors", "signals"],
+        choices=["indicator", "overview", "live-chart", "investors", "signals", "ai-signals"],
         default="overview",
     )
     parser.add_argument(
@@ -249,7 +269,7 @@ def main() -> int:
     parser.add_argument(
         "--signal-code",
         action="append",
-        help="Product code for --kind signals; can be repeated",
+        help="Product code for --kind ai-signals or legacy signals, repeatable",
     )
     api.add_json_format_argument(parser)
     parser.add_argument("--output", help="Write JSON output to a file")
@@ -259,10 +279,11 @@ def main() -> int:
         payload = fetch_overview_indicator()
     elif args.kind == "investors":
         payload = fetch_investor_rankings(args.investor_size, args.side)
-    elif args.kind == "signals":
+    elif args.kind in {"signals", "ai-signals"}:
         if not args.signal_code:
-            raise ValueError("--kind signals requires at least one --signal-code")
-        payload = fetch_overview_signals(args.signal_code)
+            raise ValueError(f"--kind {args.kind} requires at least one --signal-code")
+        fetch = fetch_ai_signals if args.kind == "ai-signals" else fetch_overview_signals
+        payload = fetch(args.signal_code)
     elif args.kind == "live-chart":
         payload = fetch_live_chart(
             args.live_chart or args.ranking_id,

@@ -34,7 +34,7 @@ MARKET_NATIONS = {"kr", "us"}
 FILTER_NATIONS = {"all", *MARKET_NATIONS}
 DURATIONS = {"1d", "1w", "1m", "3m", "1y"}
 SORT_ORDERS = {"asc", "desc"}
-CATALOG_CHECKED_AT = "2026-09-07"
+CATALOG_CHECKED_AT = "2026-12-13"
 CLIENT_MAX_PAGE = 100
 STOCK_PAGE_SIZE = 10
 ETF_PAGE_SIZE = 10
@@ -268,6 +268,10 @@ def fetch_sector_detail(
     }
     if comparison_path is not None:
         payload["comparisonChart"] = api.get_result(comparison_path)
+    for name, field in (("stocks", "stocks"), ("etfs", "etfs"), ("news", "body")):
+        data = payload[name]
+        if isinstance(data, dict) and isinstance(data.get(field), list):
+            payload["_meta"]["pagination"][name]["returnedRows"] = len(data[field])
     return payload
 
 

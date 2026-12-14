@@ -79,10 +79,12 @@ test -f "$skill_dir/references/api-community.md"
 test -f "$skill_dir/references/websocket-api-reference.md"
 test -f "$skill_dir/requirements-websocket.txt"
 test -f "$skill_dir/scripts/websocket_prices.py"
+test -f "$skill_dir/scripts/public_page.py"
 (
   cd "$workspace"
   python3 "$skill_dir/scripts/stock_summary.py" --help >/dev/null
   python3 "$skill_dir/scripts/websocket_prices.py" --help >/dev/null
+  python3 "$skill_dir/scripts/public_page.py" --view index-flow --code KGG01P --page 2 | python3 -m json.tool >/dev/null
 )
 ```
 
@@ -93,6 +95,15 @@ Record static/CLI results separately from host discovery, activation and task
 execution; list untested hosts explicitly rather than treating packaging as host validation.
 
 ## Documentation
+
+- Verify the [official source comparison](../references/official-openapi-boundary.md#refresh-policy),
+  including the dated structure archive and member hashes. Keep published
+  changes separate from observations of the logged-out web client.
+- Test link plans without Playwright. When checking live availability,
+  separately record an explicit `--read` in a fresh logged-out browser,
+  the final path and active tab, data units, page controls and any failures.
+  Use [the capture procedure](../references/capture-workflow.md#verify-a-tab-or-pager).
+  A failed direct HTTP request never triggers a browser retry.
 
 - API contracts are maintained in `references/api-stock.md`, `api-market.md`,
   and `api-community.md`; the common catalog retains shared rules and old
