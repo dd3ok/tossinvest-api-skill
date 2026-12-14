@@ -5,6 +5,7 @@ import io
 import json
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import call, patch
 from urllib.parse import parse_qs, urlsplit
@@ -359,6 +360,31 @@ class WidgetTests(unittest.TestCase):
             with self.subTest(args=args), self.assertRaises(ValueError):
                 run(indices, *args)
         self.get.assert_not_called()
+
+    def test_net_buying_from_requires_a_net_buying_table(self):
+        self.get.return_value = {}
+        obj = run(indices, "--include-net-buying")
+        today = date.today().isoformat()
+        paths = [call.args[0] for call in self.get.call_args_list]
+        self.assertIn(
+            f"/api/v1/stock-infos/index/net-buying/daily?code=KGG01P&count=35&from={today}",
+            paths,
+        )
+        self.assertIn(
+            f"/api/v1/stock-infos/index/net-buying/range?code=KGG01P&range=week&from={today}&count=35",
+            paths,
+        )
+        calls_after_default = self.get.call_count
+        for args in (
+            ["--net-buying-from", "2026-10-13"],
+            ["--only", "fx-chart", "--net-buying-from", "2026-10-13"],
+            ["--only", "daily-quotes", "--net-buying-from", "2026-10-13"],
+            ["--only", "net-buying-daily", "--net-buying-from", ""],
+        ):
+            with self.subTest(args=args), self.assertRaises(ValueError):
+                run(indices, *args)
+        self.assertEqual(self.get.call_count, calls_after_default)
+        self.assertEqual(set(obj["netBuying"]), {"range", "daily"})
 
     def test_underfull_sector_page_keeps_server_next_page(self):
         self.get.side_effect = [

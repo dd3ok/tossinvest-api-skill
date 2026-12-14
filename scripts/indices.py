@@ -409,8 +409,7 @@ def main() -> int:
     )
     parser.add_argument(
         "--net-buying-from",
-        default=date.today().isoformat(),
-        help="Anchor date for --include-net-buying, YYYY-MM-DD",
+        help="Anchor date for --include-net-buying, YYYY-MM-DD (default today)",
     )
     parser.add_argument(
         "--net-buying-range",
@@ -439,6 +438,10 @@ def main() -> int:
     api.add_json_format_argument(parser)
     parser.add_argument("--output", help="Write JSON output to a file")
     args = parser.parse_args()
+    if args.net_buying_from is not None and not (
+        args.include_net_buying or args.only in ("net-buying-daily", "net-buying-range")
+    ):
+        raise ValueError("--net-buying-from requires the net buying tables")
 
     payload = fetch_index_payload(
         code=args.code,
@@ -464,7 +467,9 @@ def main() -> int:
         exchange_sell_currency=args.exchange_sell_currency,
         indicator_type=args.indicator_type,
         market=args.market,
-        net_buying_from=args.net_buying_from,
+        net_buying_from=(
+            args.net_buying_from if args.net_buying_from is not None else date.today().isoformat()
+        ),
         net_buying_range=args.net_buying_range,
         net_buying_count=args.net_buying_count,
         include_daily_quotes=args.include_daily_quotes,
